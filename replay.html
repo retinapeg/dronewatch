@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synthetic airfield replay · DroneWatch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b21;color:#edf4f2;font:16px system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:clamp(16px,4vw,48px)}header{color:#8edaca;font:600 13px monospace;letter-spacing:.1em}
+h1{font-size:clamp(26px,4vw,44px);margin:.4em 0}canvas{display:block;width:100%;height:clamp(240px,56vh,560px);background:#b6d2df;border-radius:8px;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}.controls{display:flex;gap:14px;align-items:center;margin:16px 0}button{background:#a1e7d6;color:#102621;border:0;border-radius:5px;padding:10px;width:76px;font:inherit;cursor:pointer}
+input{flex:1;min-width:0;accent-color:#86d7c3}output{font:14px monospace}p{color:#bbcbcf;font-size:14px}
+</style>
+<main>
+<header>DRONEWATCH / SYNTHETIC REPLAY</header>
+<h1>Airfield crossing</h1>
+<canvas id="scene" aria-label="Synthetic 3D airfield with two crossing quadcopters"></canvas>
+<div class="controls"><button id="toggle">Play</button><input id="timeline" type="range" min="0" step=".001" value="0" aria-label="Scene time in seconds"><output id="time" for="timeline"></output></div>
+<p>Drag to orbit · Scroll or pinch to zoom</p>
+</main>
+<script id="replay-core">
+const REPLAY = (() => {
+  const duration = 8;
+  // Clip 03 from moving_drone in scripts/render_viso_media.py. Z is up.
+  function stateAt(t) {
+    const p = t / duration;
+    return [
+      {x:-13.4 + 27*p, y:4.5 + 2*Math.sin(t*.45), z:8.1 + .45*Math.sin(t*.7),
+       yaw:-.3 + .35*Math.sin(t*.35), bank:-.08, scale:1.22},
+      {x:14.5 - 27.8*p, y:12 + 1.5*Math.sin(t*.5), z:9.8 + .35*Math.cos(t*.7),
+       yaw:.45 + .25*Math.sin(t*.6), bank:.09, scale:1.15}
+    ];
+  }
+  // Anchor to elapsed wall time so frame cadence cannot accumulate drift.
+  function playback(startTime, startMs) {
+    return nowMs => {
+      const time = Math.min(duration, startTime + Math.max(0, nowMs-startMs)/1000);
+      return {time, drones:stateAt(time)};
+    };
+  }
+  return {duration, stateAt, playback};
+})();
+</script>
+<script>
+const canvas = document.querySelector('#scene'), ctx = canvas.getContext('2d');
+const timeline = document.querySelector('#timeline'), toggle = document.querySelector('#toggle');
+timeline.max = REPLAY.duration;
+let time = 0, clock = null, frameId;
+let azimuth = -.18, elevation = .19, zoom = 1;
+const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
+
+function draw(drones = REPLAY.stateAt(time)) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w*ratio) || canvas.height !== Math.round(h*ratio)) {
+    canvas.width = Math.round(w*ratio); canvas.height = Math.round(h*ratio);
+  }
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  const sky = ctx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,'#83acc7'); sky.addColorStop(1,'#eef0df');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,w,h);
+  const ca = Math.cos(azimuth), sa = Math.sin(azimuth);
+  const ce = Math.cos(elevation), se = Math.sin(elevation);
+  const scale = Math.min(w/37,h/20)*zoom;
+  function project([x,y,z]) {
+    y -= 8; z -= 6;
+    const along = x*sa + y*ca;
+    return [w/2 + scale*(x*ca-y*sa), h/2 - scale*(z*ce-along*se), along*ce+z*se*-1];
+  }
+  const shapes = [];
+  function shape(points,color,width=0,ground=false) {
+    const screen = points.map(project);
+    const depth = screen.reduce((sum,p)=>sum+p[2],0)/screen.length;
+    shapes.push({screen,color,width,depth,ground});
+  }
+  function surface(x,y,X,Y,z,color) {
+    shape([[x,y,z],[X,y,z],[X,Y,z],[x,Y,z]],color,0,true);
+  }
+  surface(-300,-10,300,900,0,'#798264');
+  surface(-90,-10,90,9,.01,'#737774');
+  surface(-100,30,100,54,.01,'#5b6364');
+  for(let x=-90;x<100;x+=12) surface(x,42,x+6,42.45,.02,'#d3d4c2');
+  for(const y of [9.4,10.1]) surface(-80,y,80,y+.09,.03,'#dac86a');
+
+  function box(x,y,z,w,d,h,colors) {
+    const base = [[x-w/2,y-d/2,z],[x+w/2,y-d/2,z],[x+w/2,y+d/2,z],[x-w/2,y+d/2,z]];
+    const top = base.map(([a,b,c])=>[a,b,c+h]);
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4;
+      shape([base[i],base[j],top[j],top[i]],colors[i%2]);
+    }
+    shape(top,colors[2]);
+  }
+  for(const [x,y,w,h] of [[-42,93,32,8],[12,100,30,7],[48,108,26,9]]) {
+    box(x,y,0,w,24,h,['#bec1b8','#999f99','#526063']);
+    shape([[x-w*.36,y-12.02,.04*h],[x+w*.36,y-12.02,.04*h],
+           [x+w*.36,y-12.02,.72*h],[x-w*.36,y-12.02,.72*h]],'#48585d');
+  }
+  box(38,80,0,3,3,16,['#aab2ad','#909994','#697a80']);
+  box(38,80,15,6,6,2,['#49636e','#41525a','#657680']);
+  for(let x=-40;x<=40;x+=4) shape([[x,16,0],[x,16,3.5]],'#59645f',.09);
+  for(let x=-38;x<39;x+=.58) for(const dx of [-2.9,2.9])
+    shape([[x,16,.1],[x+dx,16,3]],'rgba(70,82,79,.30)',.027);
+  for(const z of [.12,3,3.35]) shape([[-40,16,z],[40,16,z]],'#525a54',.07);
+
+  for(const drone of drones) {
+    const {x,y,z,yaw,bank,scale:size} = drone;
+    function world([a,b,c]) {
+      const u = a*Math.cos(bank)+c*Math.sin(bank);
+      return [x+size*(u*Math.cos(yaw)-b*Math.sin(yaw)),
+              y+size*(u*Math.sin(yaw)+b*Math.cos(yaw)),
+              z+size*(c*Math.cos(bank)-a*Math.sin(bank))];
+    }
+    function part(points,color,width=0) { shape(points.map(world),color,width*size); }
+    function ring(a,b,c,rx,ry) {
+      return Array.from({length:24},(_,i)=>[a+rx*Math.cos(i*Math.PI/12),b+ry*Math.sin(i*Math.PI/12),c]);
+    }
+    for(const a of [-1,1]) {
+      part([[a*.57,-.62,-.44],[a*.57,.58,-.44]],'#424c52',.07);
+      for(const b of [-1,1]) {
+        const u=a*.91,v=b*.78;
+        part([[a*.2,b*.19,-.03],[u,v,.02]],'#4a5156',.16);
+        part([[a*.57,b*.42,-.44],[a*.57,b*.42,0]],'#5b656a',.06);
+        part([[u,v,-.07],[u,v,.13]],'#343d45',.23);
+        part(ring(u,v,.18,.61,.61),'rgba(66,81,88,.24)');
+        const angle=time*88+a+b, dx=.61*Math.cos(angle), dy=.61*Math.sin(angle);
+        part([[u-dx,v-dy,.19],[u+dx,v+dy,.19]],'#586064',.05);
+      }
+    }
+    part(ring(0,0,-.10,.4,.50),'#3e4a52');
+    part(ring(0,0,.10,.47,.57),'#dcdfd9');
+    part([[0,-.34,-.15],[0,-.44,-.36]],'#343e44',.22);
+  }
+  // Paint ground markings in layer order, then geometry from far to near.
+  shapes.sort((a,b)=>a.ground && b.ground ? 0 : Number(b.ground)-Number(a.ground) || b.depth-a.depth);
+  for(const {screen,color,width} of shapes) {
+    ctx.beginPath(); ctx.moveTo(screen[0][0],screen[0][1]);
+    for(const [x,y] of screen.slice(1)) ctx.lineTo(x,y);
+    if(width) { ctx.strokeStyle=color; ctx.lineWidth=Math.max(.5,width*scale); ctx.stroke(); }
+    else { ctx.closePath(); ctx.fillStyle=color; ctx.fill(); }
+  }
+  timeline.value=time;
+  document.querySelector('#time').value=time.toFixed(2)+' / 8.00 s';
+}
+function tick(now) {
+  const sample=clock(now);
+  time=sample.time; draw(sample.drones);
+  if(time<REPLAY.duration) frameId=requestAnimationFrame(tick);
+  else { clock=null; toggle.textContent='Play'; }
+}
+toggle.onclick=()=>{
+  if(clock) {
+    time=clock(performance.now()).time; clock=null; cancelAnimationFrame(frameId);
+    toggle.textContent='Play'; draw();
+  } else {
+    if(time===REPLAY.duration) time=0;
+    clock=REPLAY.playback(time,performance.now()); toggle.textContent='Pause';
+    frameId=requestAnimationFrame(tick);
+  }
+};
+timeline.oninput=()=>{
+  time=Number(timeline.value);
+  if(clock) clock=REPLAY.playback(time,performance.now());
+  draw();
+};
+const pointers=new Map();
+const distance=()=>{const [a,b]=pointers.values(); return Math.hypot(a.x-b.x,a.y-b.y);};
+canvas.onpointerdown=e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+};
+canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
+canvas.onpointermove=e=>{
+  const last=pointers.get(e.pointerId);
+  if(!last) return;
+  const previous=pointers.size===2 ? distance() : 0;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1) {
+    azimuth-=(e.clientX-last.x)*.007;
+    elevation=clamp(elevation+(e.clientY-last.y)*.006,.06,1.45);
+  } else if(previous>0) zoom=clamp(zoom*distance()/previous,.45,4);
+  draw();
+};
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  zoom=clamp(zoom*Math.exp(-Math.sign(e.deltaY)*.09),.45,4); draw();
+},{passive:false});
+window.addEventListener('resize',()=>draw());
+draw();
+</script>
+</html>

@@ -1,5 +1,7 @@
 # DroneWatch
 
+[Open the interactive synthetic airfield replay](replay.html).
+
 DroneWatch is a prototype counter-drone (counter-UAS) tracking and
 incident-awareness system in Python. A FastAPI server runs a Kalman-filter
 tracker over synthetic multi-sensor reports, replays the result in a browser
