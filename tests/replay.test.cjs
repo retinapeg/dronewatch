@@ -3,99 +3,132 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const html = fs.readFileSync(path.join(__dirname, '..', 'replay.html'), 'utf8');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const html = read('replay.html');
+const embedded = html.match(/<script type="application\/json" id="replay-data">\n(.*?)\n<\/script>/s)[1];
 const source = html.match(/<script id="replay-core">([\s\S]*?)<\/script>/)[1];
-const replay = vm.runInThisContext(`(()=>{${source}\nreturn REPLAY;})()`);
+const document = {getElementById(id) { assert.equal(id, 'replay-data'); return {textContent: embedded}; }};
+const replay = vm.runInThisContext(`(document => {${source}\nreturn REPLAY;})`)(document);
+const run = replay.data;
+const reference = JSON.parse(read('site/api/tracks__operator_demo__42__6__radar_off_30s_viso.json'));
 
-test('playing to each scrub time gives exactly the same poses', () => {
-  const sample = replay.playback(0, 125);
-  for (const target of [317, 4373, 8000, 10000, 18231, 25670, 30000]) {
-    for (let ms = 0; ms < target; ms += 97) {
-      assert.equal(sample(125 + ms).time, ms / 1000);
-    }
-    const frame = sample(125 + target);
-    assert.equal(frame.time, target / 1000);
-    assert.deepEqual(frame.drones, replay.stateAt(target / 1000));
-  }
+test('regenerating from Python reproduces the standalone JSON and offline HTML embed', () => {
+  assert.equal(read('data/replay.json'), embedded + '\n');
+  execFileSync('python3', ['-B', 'scripts/export_replay.py', '--check'], {cwd:root});
+  assert.equal(run.scenario, reference.scenario);
+  assert.equal(run.seed, 42);
+  assert.equal(run.mode, reference.mode);
+  assert.equal(run.synthetic, true);
+  assert.equal(run.configured_entities, 6);
+  assert.deepEqual(run.site, reference.site);
+  const camera = reference.sensors.find(s => s.id === 'viso-eo');
+  assert.deepEqual(run.camera, {id:camera.id, xy:[camera.x, camera.y]});
 });
 
-test('the same 144 aircraft have finite, independent poses throughout the show', () => {
-  assert.equal(replay.duration, 30);
-  const ids = Array.from({length: 144}, (_, i) => i);
-  for (let t = 0; t <= replay.duration; t += .25) {
-    const poses = replay.stateAt(t);
-    assert.deepEqual(poses.map(p => p.id), ids);
-    for (const {x,y,z,warmth} of poses) {
-      assert.ok([x,y,z,warmth].every(Number.isFinite));
-      assert.ok(z > 0 && warmth >= 0 && warmth <= 1);
-    }
-  }
-  const saved = replay.stateAt(8.43);
-  const changed = replay.stateAt(8.43);
-  changed[0].x = 1000;
-  changed.reverse();
-  replay.stateAt(30);
-  assert.deepEqual(replay.stateAt(8.43), saved);
-  assert.deepEqual(replay.stateAt(-1), replay.stateAt(0));
-  assert.deepEqual(replay.stateAt(31), replay.stateAt(30));
-});
-
-test('cue times resolve to a ringed globe, opposing helical strands and six petals', () => {
-  assert.deepEqual(replay.cues.map(c => [c.time, c.name]), [[0,'Saturn'], [10,'Double helix'], [20,'Starflower']]);
-  assert.deepEqual([0,9.99,10,19.99,20,30].map(replay.cueAt), [0,0,1,1,2,2]);
-
-  const radii = replay.stateAt(0).map(p => Math.hypot(p.x, p.y, p.z - 21));
-  for (const [radius, count] of [[9,72], [15.6,32], [19,40]]) {
-    assert.equal(radii.filter(r => Math.abs(r - radius) < .02).length, count);
-  }
-
-  const helix = replay.stateAt(10);
-  for (const x of [-18.5, 18.5]) {
-    const ends = helix.filter(p => p.x === x);
-    assert.equal(ends.length, 2);
-    assert.ok(Math.abs(Math.hypot(ends[0].y-ends[1].y, ends[0].z-ends[1].z) - 14) < 1e-9);
-  }
-
-  // In the flower's plane each petal has a single tip at the outer radius.
-  const tips = replay.stateAt(20).filter(p => Math.hypot(p.x, (p.z - 21) / .87) > 15.95);
-  assert.equal(tips.length, 6);
-  const sectors = tips.map(p => Math.round(3 * Math.atan2((p.z-21)/.87, p.x) / Math.PI));
-  assert.equal(new Set(sectors.map(s => (s + 6) % 6)).size, 6);
-});
-
-test('no aircraft jumps when a morph starts or a formation takes over', () => {
-  for (const boundary of [6, 10, 16, 20]) {
-    const before = replay.stateAt(boundary - .001);
-    const after = replay.stateAt(boundary + .001);
-    for (const p of after) {
-      const q = before[p.id];
-      assert.ok(Math.hypot(p.x-q.x, p.y-q.y, p.z-q.z) < .02);
+test('all true positions match the original generator trajectory samples', () => {
+  // In this scenario the cue schedule changes observations, not entity motion.
+  const raw = execFileSync('python3', ['-B', '-c', `
+import json
+from dronewatch.synthetic.generator import generate_scenario
+scenario = generate_scenario('operator_demo', seed=42, count=6, duration_s=90)
+print(json.dumps({e.entity_id: [[p.t, p.x, p.y, p.z] for p in e.trajectory]
+                  for e in scenario.ground_truth.entities}))
+`], {cwd:root, encoding:'utf8'});
+  for (const [id, samples] of Object.entries(JSON.parse(raw))) {
+    assert.equal(samples.length, run.frames.length);
+    for (const [t, x, y, z] of samples) {
+      assert.equal(replay.stateAt(t).t, t);
+      assert.deepEqual(replay.stateAt(t).truth[id], [x,y,z]);
     }
   }
 });
 
-test('trail samples come from past show times, including after a backwards seek', () => {
-  assert.deepEqual(replay.trailAt(0), []);
-  assert.deepEqual(replay.trailAt(.05), [replay.stateAt(0)]);
-  const t = 17.78;
-  const expected = Array.from({length: 7}, (_, i) => replay.stateAt(t - (7-i) * .18));
-  assert.deepEqual(replay.trailAt(t), expected);
-  replay.trailAt(29.9);
-  assert.deepEqual(replay.trailAt(t), expected);
-  assert.deepEqual(replay.trailAt(32), replay.trailAt(30));
+test('every frame matches the independent operator recording, including stale estimates', () => {
+  assert.equal(run.frames.length, 451);
+  assert.equal(run.frames.length, reference.frames.length);
+  let separateEstimate = false;
+  for (const [i,f] of reference.frames.entries()) {
+    const actual = replay.stateAt(f.t);
+    assert.equal(actual.t, f.t);
+    assert.deepEqual(actual.sources, f.sources);
+    assert.deepEqual(Object.keys(actual.tracks).sort(), f.tracks.map(t => t.id).sort());
+    assert.equal(Object.keys(actual.truth).length, run.configured_entities);
+    for (const t of f.tracks) {
+      const tr = actual.tracks[t.id];
+      assert.deepEqual(tr.position, [...(t.est ?? [t.x,t.y]), t.altitude_m]);
+      assert.deepEqual(tr.ell, t.ell);
+      assert.equal(tr.status, t.status);
+      assert.equal(tr.priority, t.priority);
+      assert.ok(actual.truth[tr.entity].every(Number.isFinite));
+      if (t.est && (t.est[0] !== t.x || t.est[1] !== t.y)) separateEstimate = true;
+    }
+  }
+  assert.ok(separateEstimate);
 });
 
-test('playback rate changes, pause/resume and seeks re-anchor without a time jump', () => {
-  for (const rate of [.5, 1, 1.5, 2]) {
-    const play = replay.playback(4, 100, rate);
-    assert.equal(play(50).time, 4);
-    assert.equal(play(1100).time, 4 + rate);
-    const paused = play(2100);
-    const resume = replay.playback(paused.time, 8000, 2);
-    assert.deepEqual(resume(8000), paused);
-    assert.equal(resume(8500).time, paused.time + 1);
-    const seek = replay.playback(.25, 8600, rate);
-    assert.deepEqual(seek(9600).drones, replay.stateAt(.25 + rate));
-    assert.deepEqual(seek(90000), {time: 30, drones: replay.stateAt(30)});
+test('ground uncertainty has the recorded orientation and semiaxes at elevation zero', () => {
+  const tr = {position:[238,-57,150], ell:[85,24,37]};
+  const points = replay.groundEllipse(tr);
+  const theta = tr.ell[2]*Math.PI/180;
+  for (const [x,y,z] of points) {
+    const dx=x-tr.position[0], dy=y-tr.position[1];
+    const u=dx*Math.cos(theta)+dy*Math.sin(theta), v=-dx*Math.sin(theta)+dy*Math.cos(theta);
+    assert.equal(z,0);
+    assert.ok(Math.abs((u/85)**2+(v/24)**2-1)<1e-12);
+  }
+  assert.ok(Math.abs(points[0][0]-238-85*Math.cos(theta))<1e-9);
+});
+
+test('every targeted camera sample and same-ID return to updated has its own timestamp', () => {
+  const events = kind => run.events.filter(e=>e.kind===kind);
+  assert.deepEqual(run.radar_off, [[40,70]]);
+  assert.deepEqual(events('outage_start').map(e=>e.t), [40]);
+  assert.deepEqual(events('outage_end').map(e=>e.t), [70]);
+  const cues = reference.sensors[0].cues;
+  assert.deepEqual(events('camera_cue'), cues.filter(c=>c.target!==null).map(c=>({t:c.t,kind:'camera_cue'})));
+  assert.deepEqual(events('camera_rest').map(e=>e.t), cues.filter((c,i)=>i && c.target===null && cues[i-1].target!==null).map(c=>c.t));
+  const expected = [];
+  for (let i=1;i<reference.frames.length;i++) {
+    const previous = new Map(reference.frames[i-1].tracks.map(t=>[t.id,t.fresh]));
+    const f = reference.frames[i];
+    for (const t of f.tracks) {
+      if (['P','S'].includes(previous.get(t.id)) && t.fresh==='U') {
+        expected.push({t:f.t,kind:'reacquired',track:t.id});
+      }
+    }
+  }
+  assert.deepEqual(events('reacquired'), expected);
+  assert.ok(expected.length>0);
+});
+
+test('seeks use only samples at or before the playhead and cannot mutate later results', () => {
+  assert.equal(replay.stateAt(-5),run.frames[0]);
+  assert.equal(replay.stateAt(100),run.frames.at(-1));
+  const saved = replay.stateAt(44.999);
+  assert.equal(saved.t,44.8);
+  assert.equal(replay.stateAt(45).t,45);
+  replay.stateAt(89.2);
+  assert.equal(replay.stateAt(44.999),saved);
+  assert.ok(Object.isFrozen(saved.truth));
+  const p = Object.values(saved.tracks)[0].position;
+  assert.equal(Reflect.set(p,0,Infinity),false);
+  assert.ok(Number.isFinite(p[0]));
+});
+
+test('speed, pause/resume, backwards seeks and the end use the same recording', () => {
+  for (const rate of [.5,1,1.5,2]) {
+    const play = replay.playback(5,100,rate);
+    assert.equal(play(80).time,5);
+    const paused = play(1350);
+    assert.equal(paused.time,5+1.25*rate);
+    const resume = replay.playback(paused.time,4000,2);
+    assert.deepEqual(resume(4000),paused);
+    assert.equal(resume(4250).time,paused.time+.5);
+    const seek = replay.playback(.25,4500,rate);
+    assert.equal(seek(5500).frame,replay.stateAt(.25+rate));
+    assert.deepEqual(seek(205000),{time:90,frame:run.frames.at(-1)});
   }
 });

@@ -1,6 +1,6 @@
 # DroneWatch
 
-[Open the interactive synthetic airfield replay](replay.html).
+[Open the offline 3D tracker evaluation replay](replay.html).
 
 DroneWatch is a prototype counter-drone (counter-UAS) tracking and
 incident-awareness system in Python. A FastAPI server runs a Kalman-filter
@@ -56,9 +56,9 @@ regions, rule-based priority levels) that the browser replays. In the cued
 camera mode the tracker runs twice: a radar-only pass decides where the
 simulated camera points, and a second pass adds its synthetic detections. Viso
 Now results enter only through the webhooks, are stored in SQLite and shown as
-non-spatial evidence, and never update a track. Ground truth never reaches the
-server or the browser; only `experiments/sensor_loss.py`, the tests and the
-offline dataset export (`python -m dronewatch.synthetic.generate`) read it.
+non-spatial evidence, and never update a track. Generator truth stays outside
+the tracker, its API response and the operator view. The separate offline
+[evaluation replay](docs/REPLAY.md) adds it after tracking for a visual comparison.
 
 ## Does it use AI at runtime?
 
