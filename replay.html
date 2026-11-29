@@ -1,189 +1,618 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Synthetic airfield replay · DroneWatch</title>
+<meta name="theme-color" content="#101519">
+<link rel="icon" href="data:,">
+<title>Orrery · DroneWatch Replay Studio</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101b21;color:#edf4f2;font:16px system-ui,sans-serif}
-main{max-width:1100px;margin:auto;padding:clamp(16px,4vw,48px)}header{color:#8edaca;font:600 13px monospace;letter-spacing:.1em}
-h1{font-size:clamp(26px,4vw,44px);margin:.4em 0}canvas{display:block;width:100%;height:clamp(240px,56vh,560px);background:#b6d2df;border-radius:8px;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}.controls{display:flex;gap:14px;align-items:center;margin:16px 0}button{background:#a1e7d6;color:#102621;border:0;border-radius:5px;padding:10px;width:76px;font:inherit;cursor:pointer}
-input{flex:1;min-width:0;accent-color:#86d7c3}output{font:14px monospace}p{color:#bbcbcf;font-size:14px}
+:root {
+  color-scheme: dark;
+  --ink: #eff2ef;
+  --muted: #a6b1b4;
+  --line: #364044;
+  --amber: #ffcc8e;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #101519; color: var(--ink); font: 15px/1.4 "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1440px; margin: auto; padding: 0 clamp(16px, 4vw, 60px) 32px; }
+.masthead, .intro, .identity, .stats, .controls, .time-readout, .speed, .cue { display: flex; align-items: center; }
+.masthead { min-height: 62px; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.identity { gap: 12px; }
+.brand { font-size: 17px; font-weight: 650; letter-spacing: -.05em; }
+.mark { position: relative; width: 19px; height: 19px; transform: rotate(-15deg); }
+.mark::before { content: ""; position: absolute; left: 0; top: 0; width: 8px; height: 8px; background: var(--amber);
+  box-shadow: 11px 0 #c99668, 0 11px #c99668, 11px 11px var(--amber); border-radius: 50% 50% 2px; }
+.studio { padding-left: 12px; border-left: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.synthetic, .label, .step-time, .hint, .time-readout, .speed { font-family: var(--mono); }
+.synthetic, .label { font-size: 11px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+.synthetic { color: var(--amber); border: 1px solid #6e5842; border-radius: 20px; padding: 5px 10px; }
+.synthetic::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); margin-right: 7px; vertical-align: 1px; }
+.intro { justify-content: space-between; gap: 20px; margin: 24px 0 20px; }
+h1, .formation { font-family: "Iowan Old Style", Baskerville, Georgia, serif; font-weight: 400; }
+h1 { font-size: clamp(46px, 5vw, 70px); line-height: .98; margin: 0; letter-spacing: -.055em; }
+.intro p { margin: 7px 0 0; color: var(--muted); }
+.stats { gap: clamp(22px, 4vw, 58px); margin: 0; }
+.stats div { border-left: 1px solid var(--line); padding-left: 15px; }
+.label { color: var(--muted); }
+dd { font: 22px/1.3 var(--mono); margin: 3px 0 0; }
+.player { border-radius: 10px; border: 1px solid #465057; overflow: hidden; background: #1a2125; }
+.stage { position: relative; isolation: isolate; }
+#scene { display: block; width: 100%; height: clamp(320px, 54vh, 660px); background: #151c33; touch-action: none; cursor: grab; }
+#scene:active { cursor: grabbing; }
+.stage-caption, .reset, .hint, .compass { position: absolute; }
+.stage-caption { left: clamp(14px, 2vw, 28px); top: 16px; pointer-events: none; text-shadow: 0 1px 6px #192235; }
+.stage-caption .label { color: #bbcbd2; }
+.formation { display: block; margin-top: 1px; font-size: clamp(23px, 2.2vw, 34px); line-height: 1.2; }
+button, select { cursor: pointer; font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+#scene:focus-visible { outline-offset: -3px; }
+.reset { top: 18px; right: 18px; background: #131e2bc9; border: 1px solid #62717a; padding: 5px 10px; border-radius: 20px; font-size: 12px; }
+.reset:hover { background: #30404b; }
+.hint { bottom: 14px; left: clamp(14px, 2vw, 28px); margin: 0; font-size: 11px; color: #cad4d1; pointer-events: none; }
+.touch-hint { display: none; }
+.compass { right: 20px; bottom: 11px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #93a3a975;
+  background: #1520279c; color: #d8e1de; pointer-events: none; text-align: center; }
+#north { display: block; height: 100%; font: 9px/16px var(--mono); }
+#north::after { content: ""; position: absolute; width: 1px; height: 10px; background: var(--amber); top: 14px; left: 50%; }
+.controls { padding: 12px 16px; gap: 15px; border-top: 1px solid #465057; }
+.play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 86px; min-height: 36px;
+  border: 0; border-radius: 5px; background: var(--amber); color: #201c17; font-size: 13px; font-weight: 650; }
+.play:hover { background: #ffdaaa; }
+.glyph { width: 0; height: 0; border: solid transparent; border-width: 5px 0 5px 8px; border-left-color: currentColor; }
+.play.playing .glyph { width: 8px; height: 10px; border-width: 0 3px; border-color: currentColor; }
+.time-readout { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; gap: 5px; }
+.total { color: var(--muted); }
+input[type=range] { --progress: 0%; min-width: 0; flex: 1; margin: 0; height: 28px; appearance: none; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--amber) var(--progress), #475258 var(--progress)); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; background: var(--amber); border-radius: 50%; }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #475258; }
+input[type=range]::-moz-range-progress { background: var(--amber); height: 4px; }
+input[type=range]::-moz-range-thumb { background: var(--amber); width: 12px; height: 12px; border: 0; }
+.speed { gap: 6px; color: var(--muted); font-size: 11px; }
+select { color: var(--ink); border: 1px solid #4a5559; background: #242c30; border-radius: 5px; padding: 6px; }
+.cue-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.cue { text-align: left; gap: 14px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 6px; background: #171e22; }
+.cue:hover { background: #222b30; }
+.cue[aria-current=true] { border-color: #9d805c; background: #252626; }
+.cue canvas { width: 64px; height: 37px; }
+.step-time { display: block; color: var(--muted); font-size: 10px; margin-bottom: 2px; }
+.cue[aria-current=true] .step-time { color: var(--amber); }
+.cue strong { font-size: 14px; font-weight: 500; }
+@media (pointer: coarse) { .mouse-hint { display: none; } .touch-hint { display: inline; } }
+@media (max-width: 660px) {
+  .masthead { min-height: 50px; }
+  .intro { margin: 19px 0 14px; gap: 8px; }
+  .intro p { font-size: 13px; max-width: 28ch; }
+  .stats { gap: 8px; } .stats div { padding-left: 8px; } dd { font-size: 17px; }
+  .stage-caption { top: 12px; } .reset { top: 12px; right: 12px; }
+  #scene { height: clamp(300px, 46vh, 440px); }
+  .controls { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; padding: 4px 10px 10px; }
+  #timeline { grid-row: 1; grid-column: 1 / -1; width: 100%; }
+  .time-readout { justify-content: center; } .speed { gap: 4px; }
+  .cue-list { gap: 5px; margin-top: 7px; }
+  .cue { display: grid; gap: 4px; padding: 8px; }
+  .cue canvas { width: 50px; height: 28px; } .cue strong { font-size: 13px; }
+}
+@media (max-width: 410px) { .stats div:last-child { display: none; } .play { min-width: 65px; } }
 </style>
+</head>
+<body>
 <main>
-<header>DRONEWATCH / SYNTHETIC REPLAY</header>
-<h1>Airfield crossing</h1>
-<canvas id="scene" aria-label="Synthetic 3D airfield with two crossing quadcopters"></canvas>
-<div class="controls"><button id="toggle">Play</button><input id="timeline" type="range" min="0" step=".001" value="0" aria-label="Scene time in seconds"><output id="time" for="timeline"></output></div>
-<p>Drag to orbit · Scroll or pinch to zoom</p>
+  <header class="masthead">
+    <div class="identity"><span class="mark" aria-hidden="true"></span><span class="brand">DroneWatch</span><span class="studio">Replay studio</span></div>
+    <span class="synthetic">SYNTHETIC</span>
+  </header>
+  <section class="intro" aria-labelledby="title">
+    <div><h1 id="title">Orrery</h1><p>A celestial drone show over a twilight airfield.</p></div>
+    <dl class="stats">
+      <div><dt class="label">Aircraft</dt><dd id="fleet"></dd></div>
+      <div><dt class="label">Runtime</dt><dd id="runtime"></dd></div>
+    </dl>
+  </section>
+  <section class="player" aria-label="Show replay">
+    <div class="stage">
+      <canvas id="scene" tabindex="0" aria-label="3D drone show. Arrow keys orbit, plus and minus zoom, Home resets the view.">Your browser needs Canvas 2D to display this replay.</canvas>
+      <div class="stage-caption"><span class="label" id="cue-number"></span><span class="formation" id="formation"></span></div>
+      <button class="reset" id="reset" type="button" aria-label="Reset camera view"><span aria-hidden="true">↺</span> Reset view</button>
+      <p class="hint">Drag to orbit · <span class="mouse-hint">Scroll</span><span class="touch-hint">Pinch</span> to zoom</p>
+      <div class="compass" aria-hidden="true"><span id="north">N</span></div>
+    </div>
+    <div class="controls">
+      <button type="button" class="play" id="toggle"><span class="glyph" aria-hidden="true"></span><span id="play-label">Play</span></button>
+      <div class="time-readout"><output id="time" for="timeline" aria-live="off"></output><span class="total" id="total"></span></div>
+      <input id="timeline" type="range" min="0" step=".01" value="0" aria-label="Show time in seconds">
+      <label class="speed">Speed <select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+    </div>
+  </section>
+  <nav class="cue-list" id="cues" aria-label="Jump to a formation"></nav>
 </main>
 <script id="replay-core">
 const REPLAY = (() => {
-  const duration = 8;
-  // Clip 03 from moving_drone in scripts/render_viso_media.py. Z is up.
-  function stateAt(t) {
-    const p = t / duration;
-    return [
-      {x:-13.4 + 27*p, y:4.5 + 2*Math.sin(t*.45), z:8.1 + .45*Math.sin(t*.7),
-       yaw:-.3 + .35*Math.sin(t*.35), bank:-.08, scale:1.22},
-      {x:14.5 - 27.8*p, y:12 + 1.5*Math.sin(t*.5), z:9.8 + .35*Math.cos(t*.7),
-       yaw:.45 + .25*Math.sin(t*.6), bank:.09, scale:1.15}
-    ];
+  const duration = 30, count = 144, tau = 2 * Math.PI;
+  const cues = Object.freeze([
+    Object.freeze({name: 'Saturn', time: 0}),
+    Object.freeze({name: 'Double helix', time: 10}),
+    Object.freeze({name: 'Starflower', time: 20})
+  ]);
+  const clampTime = t => Math.max(0, Math.min(duration, t));
+  const mix = (a, b, u) => a + (b - a) * u;
+  const transition = 4;
+
+  // Each layout uses the same aircraft IDs. Coordinates are metres, with Z up.
+  // The first 72 lamps trace Saturn's globe; the others follow two tilted rings.
+  const globe = [1, 7, 12, 16, 16, 12, 7, 1].flatMap((size, band) =>
+    Array.from({length: size}, (_, j) => ({
+      latitude: Math.PI * (band / 7 - .5), longitude: tau * (j + band * .36) / size
+    })));
+  function saturn(i, t) {
+    const tilt = .36 + .06 * Math.sin(t * .24);
+    let u, v, north, warmth;
+    if (i < globe.length) {
+      const {latitude, longitude} = globe[i];
+      const a = longitude + t * .19, r = 9 * Math.cos(latitude);
+      u = r * Math.cos(a); v = r * Math.sin(a); north = 9 * Math.sin(latitude);
+      warmth = .08;
+    } else {
+      const outer = i >= 104, size = outer ? 40 : 32, radius = outer ? 19 : 15.6;
+      const a = tau * (i - (outer ? 104 : 72)) / size + t * (outer ? .105 : .15);
+      u = radius * Math.cos(a); v = radius * Math.sin(a); north = 0;
+      warmth = outer ? 1 : .77;
+    }
+    const vertical = v * .38 + north * .925;
+    return [u * Math.cos(tilt) - vertical * Math.sin(tilt), v * .925 - north * .38,
+            u * Math.sin(tilt) + vertical * Math.cos(tilt), warmth];
   }
-  // Anchor to elapsed wall time so frame cadence cannot accumulate drift.
-  function playback(startTime, startMs) {
+
+  // Two rotating strands with nine four-lamp rungs between them.
+  function helix(i, t) {
+    const strand = i < 108;
+    const u = strand ? (i % 54) / 53 : (Math.floor((i - 108) / 4) + 1) / 10;
+    const radius = strand ? (i < 54 ? 7 : -7) : 7 * (2 * ((i % 4) + 1) / 5 - 1);
+    const a = tau * 1.5 * u + (t - 10) * .44;
+    return [(u - .5) * 37, radius * Math.cos(a), radius * Math.sin(a) + (u - .5) * 5,
+            strand ? (i < 54 ? .08 : 1) : .48];
+  }
+
+  function starflower(i, t) {
+    const inner = i >= 96;
+    const a = tau * (inner ? (i - 96) / 48 : i / 96);
+    const lobe = Math.cos(6 * a);
+    const r = (inner ? 6 : 11.7) + (inner ? 2 : 4.4) * lobe;
+    const turn = a + (t - 20) * .13;
+    return [r * Math.cos(turn), (inner ? -3.2 : 1.5) + 3 * lobe + 1.3 * Math.sin(3 * a + t * .45),
+            r * Math.sin(turn) * .87, inner ? 1 : (1 - lobe) * .24];
+  }
+
+  const layouts = [saturn, helix, starflower];
+  function cueAt(t) {
+    return t >= cues[2].time ? 2 : t >= cues[1].time ? 1 : 0;
+  }
+
+  // Pair nearby lamps once at each handover to keep the morph visually coherent.
+  const assignments = [Array.from({length: count}, (_, i) => i)];
+  for (let k = 1; k < cues.length; k++) {
+    const end = cues[k].time;
+    const from = assignments[k - 1].map(i => layouts[k - 1](i, end - transition));
+    const to = Array.from({length: count}, (_, i) => layouts[k](i, end));
+    const pairs = from.flatMap(([x, y, z], id) => to.map(([xx, yy, zz], slot) =>
+      ({id, slot, distance: (x - xx) ** 2 + (y - yy) ** 2 + (z - zz) ** 2})));
+    const next = new Array(count), used = new Set();
+    for (const {id, slot} of pairs.sort((a, b) => a.distance - b.distance)) {
+      if (next[id] !== undefined || used.has(slot)) continue;
+      next[id] = slot;
+      used.add(slot);
+    }
+    assignments.push(next);
+  }
+
+  function stateAt(t) {
+    const time = clampTime(t), k = cueAt(time);
+    const next = cues[k + 1];
+    const u = next ? Math.max(0, 1 - (next.time - time) / transition) : 0;
+    const eased = u * u * u * (10 + u * (-15 + 6 * u));
+    return assignments[k].map((slot, id) => {
+      const p = layouts[k](slot, time);
+      if (u > 0) {
+        const q = layouts[k + 1](assignments[k + 1][id], time);
+        for (let j = 0; j < p.length; j++) p[j] = mix(p[j], q[j], eased);
+      }
+      return {id, x: p[0], y: p[1], z: 21 + p[2], warmth: p[3]};
+    });
+  }
+
+  // Oldest first, bounded by the start of the show, independent of frame rate.
+  function trailAt(t) {
+    const time = clampTime(t), step = .18, samples = Math.min(7, Math.ceil(time / step));
+    return Array.from({length: samples}, (_, i) => stateAt(Math.max(0, time - (samples - i) * step)));
+  }
+
+  function playback(startTime, startMs, speed = 1) {
     return nowMs => {
-      const time = Math.min(duration, startTime + Math.max(0, nowMs-startMs)/1000);
-      return {time, drones:stateAt(time)};
+      const time = clampTime(startTime + Math.max(0, nowMs - startMs) / 1000 * speed);
+      return {time, drones: stateAt(time)};
     };
   }
-  return {duration, stateAt, playback};
+  return {duration, count, cues, cueAt, stateAt, trailAt, playback};
 })();
 </script>
 <script>
-const canvas = document.querySelector('#scene'), ctx = canvas.getContext('2d');
-const timeline = document.querySelector('#timeline'), toggle = document.querySelector('#toggle');
-timeline.max = REPLAY.duration;
-let time = 0, clock = null, frameId;
-let azimuth = -.18, elevation = .19, zoom = 1;
-const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
+const $ = id => document.getElementById(id);
+const canvas = $('scene'), ctx = canvas.getContext('2d', {alpha: false});
+const backdrop = document.createElement('canvas'), landscape = backdrop.getContext('2d', {alpha: false});
+const tau = 2 * Math.PI;
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const home = {azimuth: -.08, elevation: -.18, distance: 54};
+const camera = {...home}, target = {...home};
+const timeline = $('timeline'), speed = $('speed'), toggle = $('toggle');
+let time = 0, clock = null, frameId = null, lastFrame = null;
+let terrainKey, historyTime, history, heads;
 
-function draw(drones = REPLAY.stateAt(time)) {
-  const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1;
-  if (canvas.width !== Math.round(w*ratio) || canvas.height !== Math.round(h*ratio)) {
-    canvas.width = Math.round(w*ratio); canvas.height = Math.round(h*ratio);
-  }
-  ctx.setTransform(ratio,0,0,ratio,0,0);
-  const sky = ctx.createLinearGradient(0,0,0,h);
-  sky.addColorStop(0,'#83acc7'); sky.addColorStop(1,'#eef0df');
-  ctx.fillStyle = sky; ctx.fillRect(0,0,w,h);
+function makeView(width, height) {
+  const {azimuth, elevation, distance} = camera;
   const ca = Math.cos(azimuth), sa = Math.sin(azimuth);
   const ce = Math.cos(elevation), se = Math.sin(elevation);
-  const scale = Math.min(w/37,h/20)*zoom;
-  function project([x,y,z]) {
-    y -= 8; z -= 6;
-    const along = x*sa + y*ca;
-    return [w/2 + scale*(x*ca-y*sa), h/2 - scale*(z*ce-along*se), along*ce+z*se*-1];
+  const focal = Math.min(width * 1.08, height * 1.60), mid = height * .47;
+  function eye(x, y, z) {
+    const along = -x * sa + y * ca, dz = z - 21;
+    return [x * ca + y * sa, along * se + dz * ce, distance + along * ce - dz * se];
   }
-  const shapes = [];
-  function shape(points,color,width=0,ground=false) {
-    const screen = points.map(project);
-    const depth = screen.reduce((sum,p)=>sum+p[2],0)/screen.length;
-    shapes.push({screen,color,width,depth,ground});
+  function screen([side, up, depth]) {
+    const scale = focal / depth;
+    return {x: width / 2 + side * scale, y: mid - up * scale, depth, scale};
   }
-  function surface(x,y,X,Y,z,color) {
-    shape([[x,y,z],[X,y,z],[X,Y,z],[x,Y,z]],color,0,true);
+  function project(x, y, z) {
+    const p = eye(x, y, z);
+    return p[2] > 1 ? screen(p) : null;
   }
-  surface(-300,-10,300,900,0,'#798264');
-  surface(-90,-10,90,9,.01,'#737774');
-  surface(-100,30,100,54,.01,'#5b6364');
-  for(let x=-90;x<100;x+=12) surface(x,42,x+6,42.45,.02,'#d3d4c2');
-  for(const y of [9.4,10.1]) surface(-80,y,80,y+.09,.03,'#dac86a');
+  return {width, height, azimuth, elevation, focal, mid, horizon: mid - focal * se / ce, eye, screen, project};
+}
 
-  function box(x,y,z,w,d,h,colors) {
-    const base = [[x-w/2,y-d/2,z],[x+w/2,y-d/2,z],[x+w/2,y+d/2,z],[x-w/2,y+d/2,z]];
-    const top = base.map(([a,b,c])=>[a,b,c+h]);
-    for(let i=0;i<4;i++) {
-      const j=(i+1)%4;
-      shape([base[i],base[j],top[j],top[i]],colors[i%2]);
-    }
-    shape(top,colors[2]);
-  }
-  for(const [x,y,w,h] of [[-42,93,32,8],[12,100,30,7],[48,108,26,9]]) {
-    box(x,y,0,w,24,h,['#bec1b8','#999f99','#526063']);
-    shape([[x-w*.36,y-12.02,.04*h],[x+w*.36,y-12.02,.04*h],
-           [x+w*.36,y-12.02,.72*h],[x-w*.36,y-12.02,.72*h]],'#48585d');
-  }
-  box(38,80,0,3,3,16,['#aab2ad','#909994','#697a80']);
-  box(38,80,15,6,6,2,['#49636e','#41525a','#657680']);
-  for(let x=-40;x<=40;x+=4) shape([[x,16,0],[x,16,3.5]],'#59645f',.09);
-  for(let x=-38;x<39;x+=.58) for(const dx of [-2.9,2.9])
-    shape([[x,16,.1],[x+dx,16,3]],'rgba(70,82,79,.30)',.027);
-  for(const z of [.12,3,3.35]) shape([[-40,16,z],[40,16,z]],'#525a54',.07);
+// Seeded scenery stays fixed in world space when the camera moves.
+function noise(i) {
+  const n = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+const stars = Array.from({length: 1800}, (_, i) => ({
+  bearing: tau * noise(i), height: Math.asin(noise(i + 1900)), light: noise(i + 3900)
+}));
+function paintSky(g, view) {
+  const {width, height, horizon, azimuth, elevation, focal, mid} = view;
+  const sky = g.createLinearGradient(0, horizon - focal * .63, 0, horizon);
+  sky.addColorStop(0, '#091526'); sky.addColorStop(.44, '#182b43');
+  sky.addColorStop(.76, '#41455b'); sky.addColorStop(.91, '#77616c'); sky.addColorStop(1, '#b7877c');
+  g.fillStyle = sky; g.fillRect(0, 0, width, height);
 
-  for(const drone of drones) {
-    const {x,y,z,yaw,bank,scale:size} = drone;
-    function world([a,b,c]) {
-      const u = a*Math.cos(bank)+c*Math.sin(bank);
-      return [x+size*(u*Math.cos(yaw)-b*Math.sin(yaw)),
-              y+size*(u*Math.sin(yaw)+b*Math.cos(yaw)),
-              z+size*(c*Math.cos(bank)-a*Math.sin(bank))];
+  const ce = Math.cos(elevation), se = Math.sin(elevation);
+  for (const star of stars) {
+    const a = star.bearing - azimuth, horizontal = Math.cos(star.height);
+    const along = Math.cos(a) * horizontal, z = Math.sin(star.height);
+    const depth = along * ce - z * se;
+    if (depth <= .05) continue;
+    const x = width / 2 - focal * Math.sin(a) * horizontal / depth;
+    const y = mid - focal * (along * se + z * ce) / depth;
+    if (x < 0 || x > width || y < 0 || y > height) continue;
+    g.fillStyle = 'rgba(224,234,248,' + (.18 + .6 * star.light) * Math.min(1, z * 7) + ')';
+    const size = .65 + star.light * .85;
+    g.fillRect(x, y, size, size);
+  }
+
+  // The last light sits at a fixed bearing and disappears when facing away.
+  const dusk = .48 - azimuth;
+  if (Math.cos(dusk) > .3) {
+    const x = width/2 - focal * Math.tan(dusk);
+    g.save(); g.translate(x, horizon); g.scale(1, .28);
+    const glow = g.createRadialGradient(0,0,0,0,0,focal);
+    glow.addColorStop(0, 'rgba(255,176,121,.5)'); glow.addColorStop(.45, 'rgba(249,149,115,.15)');
+    glow.addColorStop(1, 'rgba(249,149,115,0)');
+    g.fillStyle = glow; g.fillRect(-focal,-focal,2*focal,2*focal); g.restore();
+  }
+  // Three progressively darker ridgelines meet the airfield at the horizon.
+  for (const [layer, color] of ['#776572', '#4b4a5c', '#323a49'].entries()) {
+    g.beginPath(); g.moveTo(0, height);
+    for (let x = 0; x <= width + 3; x += 3) {
+      const a = azimuth - Math.atan((x - width / 2) / focal);
+      const ridge = .033 * Math.sin(a * 9 + layer * 3.2) + .016 * Math.sin(a * 28 + layer * 7)
+        + .006 * Math.sin(a * 79 + layer) + .0025 * Math.sin(a * 173);
+      g.lineTo(x, horizon - focal * ((.085 - layer * .027) + ridge * (1 - layer * .22)));
     }
-    function part(points,color,width=0) { shape(points.map(world),color,width*size); }
-    function ring(a,b,c,rx,ry) {
-      return Array.from({length:24},(_,i)=>[a+rx*Math.cos(i*Math.PI/12),b+ry*Math.sin(i*Math.PI/12),c]);
-    }
-    for(const a of [-1,1]) {
-      part([[a*.57,-.62,-.44],[a*.57,.58,-.44]],'#424c52',.07);
-      for(const b of [-1,1]) {
-        const u=a*.91,v=b*.78;
-        part([[a*.2,b*.19,-.03],[u,v,.02]],'#4a5156',.16);
-        part([[a*.57,b*.42,-.44],[a*.57,b*.42,0]],'#5b656a',.06);
-        part([[u,v,-.07],[u,v,.13]],'#343d45',.23);
-        part(ring(u,v,.18,.61,.61),'rgba(66,81,88,.24)');
-        const angle=time*88+a+b, dx=.61*Math.cos(angle), dy=.61*Math.sin(angle);
-        part([[u-dx,v-dy,.19],[u+dx,v+dy,.19]],'#586064',.05);
+    g.lineTo(width, height); g.fillStyle = color; g.fill();
+  }
+}
+
+function paintAirfield(g, view) {
+  const {width, height, horizon, eye, screen, project} = view;
+  const ground = g.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, height));
+  ground.addColorStop(0, '#3c3e47'); ground.addColorStop(.3, '#2b3439'); ground.addColorStop(1, '#172227');
+  g.fillStyle = ground; g.fillRect(0, horizon, width, Math.max(0, height - horizon));
+
+  // Clip surfaces in camera space so a runway can extend behind the viewer.
+  function face(vertices, color) {
+    const polygon = vertices.map(p => eye(...p));
+    g.beginPath();
+    let previous = polygon[polygon.length - 1];
+    for (const p of polygon) {
+      if ((p[2] > 1) !== (previous[2] > 1)) {
+        const u = (1 - previous[2]) / (p[2] - previous[2]);
+        const cut = screen([previous[0] + u * (p[0] - previous[0]), previous[1] + u * (p[1] - previous[1]), 1]);
+        g.lineTo(cut.x, cut.y);
       }
+      if (p[2] > 1) { const s = screen(p); g.lineTo(s.x, s.y); }
+      previous = p;
     }
-    part(ring(0,0,-.10,.4,.50),'#3e4a52');
-    part(ring(0,0,.10,.47,.57),'#dcdfd9');
-    part([[0,-.34,-.15],[0,-.44,-.36]],'#343e44',.22);
+    g.closePath(); g.fillStyle = color; g.fill();
   }
-  // Paint ground markings in layer order, then geometry from far to near.
-  shapes.sort((a,b)=>a.ground && b.ground ? 0 : Number(b.ground)-Number(a.ground) || b.depth-a.depth);
-  for(const {screen,color,width} of shapes) {
-    ctx.beginPath(); ctx.moveTo(screen[0][0],screen[0][1]);
-    for(const [x,y] of screen.slice(1)) ctx.lineTo(x,y);
-    if(width) { ctx.strokeStyle=color; ctx.lineWidth=Math.max(.5,width*scale); ctx.stroke(); }
-    else { ctx.closePath(); ctx.fillStyle=color; ctx.fill(); }
+  function strip(x, y, dx, dy, color) {
+    face([[x,y,0], [x+dx,y,0], [x+dx,y+dy,0], [x,y+dy,0]], color);
   }
-  timeline.value=time;
-  document.querySelector('#time').value=time.toFixed(2)+' / 8.00 s';
+  function lamp(x, y, z, color, radius) {
+    const p = project(x, y, z);
+    if (!p || p.x < -5 || p.x > width + 5 || p.y < -5 || p.y > height + 5) return;
+    const r = clamp(p.scale * radius, .45, 2.8);
+    g.fillStyle = color; g.beginPath(); g.arc(p.x, p.y, r, 0, tau); g.fill();
+  }
+  // Flecks on the grass and slab joints on the apron give the foreground scale.
+  for (let i = 0; i < 1700; i++) {
+    const x = (noise(i) - .5) * 220, y = (noise(i + 2100) - .5) * 240;
+    const p = project(x, y, .02);
+    if (!p || p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
+    g.fillStyle = i % 3 ? 'rgba(179,154,128,.12)' : 'rgba(10,19,22,.35)';
+    g.fillRect(p.x, p.y, clamp(p.scale * .24, .7, 3), .8);
+  }
+  strip(-25, -175, 14, 420, '#292f36');
+  strip(-24.8, -175, .12, 420, '#72716b');
+  strip(-11.3, -175, .12, 420, '#72716b');
+  strip(-10.8, 2, 49, 33, '#343a3e');
+  for (let x = -7; x < 38; x += 5) strip(x, 2, .055, 33, '#262e33');
+  for (let y = 7; y < 35; y += 5) strip(-10.8, y, 49, .055, '#262e33');
+  strip(-10.8, 5.5, 49, .11, '#927d61');
+  strip(-10.8, 5.9, 49, .11, '#927d61');
+  for (let y = -175; y < 245; y += 12) {
+    strip(-18.15, y, .3, 4.5, '#86837c');
+    for (const x of [-25.3, -10.7]) lamp(x, y, .12, '#edba84', .11);
+  }
+  for (let x = -8; x < 38; x += 4) lamp(x, 2, .12, '#7a9eac', .08);
+  // Distant runway lights fade into the foothills.
+  for (let i = 0; i < 390; i++) {
+    const a = tau * noise(i + 5600), r = 170 + 140 * noise(i + 6000);
+    lamp(Math.cos(a) * r, Math.sin(a) * r, .4 + noise(i) * 1.7,
+         i % 4 === 0 ? '#bca391' : '#92827c', .09);
+  }
+
+  const buildings = [];
+  function box(x, y, z, w, d, h) {
+    const base = [[x-w/2,y-d/2,z], [x+w/2,y-d/2,z], [x+w/2,y+d/2,z], [x-w/2,y+d/2,z]];
+    const top = base.map(([a,b,c]) => [a,b,c+h]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      buildings.push({v: [base[i],base[j],top[j],top[i]], color: ['#475059','#373f49','#39414b','#50535a'][i]});
+    }
+    buildings.push({v: top, color: '#61616a'});
+  }
+  for (const [x,y,w] of [[-52,82,23], [-80,105,25], [32,84,25], [61,91,20]]) {
+    box(x, y, 0, w, 10, 3.8);
+    const roof = [[x-w/2-.4,y-5.4,3.8],[x+w/2+.4,y-5.4,3.8],[x+w/2+.4,y,5],[x-w/2-.4,y,5]];
+    buildings.push({v: roof, color:'#62616a'}, {v: roof.map(([a,b,c]) => [a,2*y-b,c]), color:'#464953'});
+    for (let j = -w/2 + 1; j < w/2 - 4; j += 6) {
+      const left = x+j, front = y-5.1;
+      buildings.push({v: [[left,front,0],[left+5,front,0],[left+5,front,3],[left,front,3]], color:'#2e363f'});
+      buildings.push({v: [[left,front-.05,2.2],[left+5,front-.05,2.2],[left+5,front-.05,2.6],[left,front-.05,2.6]], color:'#b4a28c'});
+    }
+  }
+  box(42, 78, 0, 2, 2.4, 9); box(42, 78, 9, 4.7, 4, 1.7); box(42, 78, 10.7, 5.3, 4.6, .4);
+  buildings.push({v: [[39.9,75.94,9.5],[44.1,75.94,9.5],[44.1,75.94,10.4],[39.9,75.94,10.4]], color:'#a39d91'});
+  for (const b of buildings) b.depth = b.v.reduce((sum, p) => sum + eye(...p)[2], 0) / b.v.length;
+  buildings.sort((a,b) => b.depth - a.depth).forEach(b => face(b.v, b.color));
+  lamp(42, 78, 11.25, '#ffa588', .16);
+}
+
+const palette = Array.from({length: 12}, (_, i) => {
+  const u = i / 11;
+  const rgb = [Math.round(129 + u*126), Math.round(228 - u*43), Math.round(248 - u*137)].join(',');
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 64;
+  const g = sprite.getContext('2d'), glow = g.createRadialGradient(32,32,0,32,32,32);
+  glow.addColorStop(0, '#fffdf5'); glow.addColorStop(.095, '#fffdf5');
+  glow.addColorStop(.15, 'rgba('+rgb+',.98)'); glow.addColorStop(.22, 'rgba('+rgb+',.58)');
+  glow.addColorStop(.42, 'rgba('+rgb+',.16)'); glow.addColorStop(1, 'rgba('+rgb+',0)');
+  g.fillStyle = glow; g.fillRect(0,0,64,64);
+  return {sprite, color: 'rgb('+rgb+')'};
+});
+const colourOf = drone => Math.round(drone.warmth * (palette.length - 1));
+
+function paintShow(view, drones, past) {
+  const projectFrame = frame => frame.map(d => view.project(d.x, d.y, d.z));
+  const points = projectFrame(drones);
+  let previous;
+  ctx.lineWidth = clamp(view.focal / camera.distance * .09, .7, 2.4);
+  ctx.lineCap = 'round';
+  for (let j = 0; j <= past.length; j++) {
+    const frame = j === past.length ? points : projectFrame(past[j]);
+    if (previous) {
+      const paths = palette.map(() => new Path2D());
+      frame.forEach((p, i) => {
+        if (!p || !previous[i]) return;
+        const path = paths[colourOf(drones[i])];
+        path.moveTo(previous[i].x, previous[i].y); path.lineTo(p.x, p.y);
+      });
+      ctx.globalAlpha = .58 * (j / past.length) ** 1.4;
+      paths.forEach((path, i) => { ctx.strokeStyle = palette[i].color; ctx.stroke(path); });
+    }
+    previous = frame;
+  }
+  const visible = drones.filter(d => points[d.id]).sort((a,b) => points[b.id].depth - points[a.id].depth);
+  for (const drone of visible) {
+    const p = points[drone.id];
+    const r = clamp(p.scale * .69, 5, 26);
+    ctx.globalAlpha = clamp(camera.distance / p.depth * .88, .5, 1);
+    ctx.drawImage(palette[colourOf(drone)].sprite, p.x-r, p.y-r, r*2, r*2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(sample) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const view = makeView(w, h);
+  const key = [w, h, ratio, camera.azimuth, camera.elevation, camera.distance].join('/');
+  if (key !== terrainKey) {
+    const pw = Math.round(w * ratio), ph = Math.round(h * ratio);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = backdrop.width = pw; canvas.height = backdrop.height = ph;
+    }
+    landscape.setTransform(ratio,0,0,ratio,0,0);
+    paintSky(landscape, view); paintAirfield(landscape, view);
+    terrainKey = key;
+  }
+  ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(backdrop, 0, 0);
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  if (time !== historyTime) {
+    heads = sample || REPLAY.stateAt(time);
+    history = REPLAY.trailAt(time);
+    historyTime = time;
+  }
+  paintShow(view, heads, history);
+  $('north').style.transform = 'rotate(' + camera.azimuth + 'rad)';
+}
+
+function stamp(t) { return '00:' + t.toFixed(2).padStart(5, '0'); }
+const cueButtons = REPLAY.cues.map((cue, index) => {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'cue';
+  button.innerHTML = '<canvas width="144" height="84" aria-hidden="true"></canvas><span><span class="step-time"></span><strong></strong></span>';
+  button.querySelector('.step-time').textContent = stamp(cue.time).slice(0, 5);
+  button.querySelector('strong').textContent = cue.name;
+  const g = button.querySelector('canvas').getContext('2d');
+  for (const drone of REPLAY.stateAt(cue.time).sort((a,b) => b.y-a.y)) {
+    const k = 2.85 * 68 / (68 + drone.y);
+    g.fillStyle = palette[colourOf(drone)].color;
+    g.globalAlpha = clamp(1 - drone.y / 30, .45, 1);
+    g.beginPath(); g.arc(72 + drone.x*k, 42 - (drone.z-21)*k, 1.55, 0, tau); g.fill();
+  }
+  button.onclick = () => seek(cue.time);
+  $('cues').append(button);
+  return button;
+});
+
+timeline.max = REPLAY.duration;
+$('fleet').textContent = REPLAY.count;
+$('runtime').textContent = REPLAY.duration + ' s';
+$('total').textContent = '/ ' + stamp(REPLAY.duration).slice(0, 5);
+let activeCue = -1;
+function updateControls() {
+  timeline.value = time;
+  timeline.style.setProperty('--progress', (100 * time / REPLAY.duration) + '%');
+  timeline.setAttribute('aria-valuetext', time.toFixed(2) + ' seconds');
+  $('time').value = stamp(time);
+  const index = REPLAY.cueAt(time);
+  if (index !== activeCue) {
+    activeCue = index;
+    $('formation').textContent = REPLAY.cues[index].name;
+    $('cue-number').textContent = 'Formation ' + String(index + 1).padStart(2,'0') + ' / 03';
+    cueButtons.forEach((button, k) => button.setAttribute('aria-current', String(k === index)));
+  }
+  $('play-label').textContent = clock ? 'Pause' : 'Play';
+  toggle.classList.toggle('playing', !!clock);
+}
+
+function requestFrame() {
+  if (frameId === null) frameId = requestAnimationFrame(tick);
 }
 function tick(now) {
-  const sample=clock(now);
-  time=sample.time; draw(sample.drones);
-  if(time<REPLAY.duration) frameId=requestAnimationFrame(tick);
-  else { clock=null; toggle.textContent='Play'; }
-}
-toggle.onclick=()=>{
-  if(clock) {
-    time=clock(performance.now()).time; clock=null; cancelAnimationFrame(frameId);
-    toggle.textContent='Play'; draw();
-  } else {
-    if(time===REPLAY.duration) time=0;
-    clock=REPLAY.playback(time,performance.now()); toggle.textContent='Pause';
-    frameId=requestAnimationFrame(tick);
+  frameId = null;
+  const dt = lastFrame === null ? 1/60 : clamp((now-lastFrame)/1000, 0, .1);
+  const gain = 1 - Math.exp(-16 * dt);
+  let moving = false;
+  for (const axis of Object.keys(camera)) {
+    const delta = target[axis] - camera[axis];
+    if (Math.abs(delta) < .0002) camera[axis] = target[axis];
+    else { camera[axis] += delta * gain; moving = true; }
   }
+  let sample;
+  if (clock) {
+    sample = clock(now); time = sample.time;
+    if (time >= REPLAY.duration) clock = null;
+  }
+  draw(sample?.drones); updateControls();
+  lastFrame = moving || clock ? now : null;
+  if (lastFrame !== null) requestFrame();
+}
+
+function anchor() { clock = REPLAY.playback(time, performance.now(), Number(speed.value)); }
+function seek(t) {
+  time = t;
+  if (time >= REPLAY.duration) clock = null;
+  else if (clock) anchor();
+  requestFrame();
+}
+toggle.onclick = () => {
+  if (clock) { time = clock(performance.now()).time; clock = null; }
+  else { if (time >= REPLAY.duration) time = 0; anchor(); }
+  requestFrame();
 };
-timeline.oninput=()=>{
-  time=Number(timeline.value);
-  if(clock) clock=REPLAY.playback(time,performance.now());
-  draw();
+timeline.oninput = () => seek(Number(timeline.value));
+speed.onchange = () => {
+  if (clock) { time = clock(performance.now()).time; anchor(); }
+  requestFrame();
 };
-const pointers=new Map();
-const distance=()=>{const [a,b]=pointers.values(); return Math.hypot(a.x-b.x,a.y-b.y);};
-canvas.onpointerdown=e=>{
-  canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+function orbit(dx, dy) {
+  target.azimuth -= dx * .006;
+  target.elevation = clamp(target.elevation + dy * .005, -.19, 1.27);
+  requestFrame();
+}
+function dolly(factor) {
+  target.distance = clamp(target.distance * factor, 34, 94);
+  requestFrame();
+}
+function resetView() {
+  // Take the shortest arc home, including after multiple turns.
+  const difference = home.azimuth - camera.azimuth;
+  Object.assign(target, home, {azimuth: camera.azimuth + Math.atan2(Math.sin(difference), Math.cos(difference))});
+  requestFrame();
+}
+$('reset').onclick = resetView;
+const pointers = new Map();
+function pinchDistance() {
+  const [a,b] = pointers.values();
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+canvas.onpointerdown = event => {
+  if (event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
 };
-canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
-canvas.onpointermove=e=>{
-  const last=pointers.get(e.pointerId);
-  if(!last) return;
-  const previous=pointers.size===2 ? distance() : 0;
-  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pointers.size===1) {
-    azimuth-=(e.clientX-last.x)*.007;
-    elevation=clamp(elevation+(e.clientY-last.y)*.006,.06,1.45);
-  } else if(previous>0) zoom=clamp(zoom*distance()/previous,.45,4);
-  draw();
+canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = event => pointers.delete(event.pointerId);
+canvas.onpointermove = event => {
+  const previous = pointers.get(event.pointerId);
+  if (!previous) return;
+  const before = pointers.size === 2 ? pinchDistance() : 0;
+  pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+  if (pointers.size === 1) orbit(event.clientX - previous.x, event.clientY - previous.y);
+  else if (before > 0 && pinchDistance() > 0) dolly(before / pinchDistance());
 };
-canvas.addEventListener('wheel',e=>{
-  e.preventDefault();
-  zoom=clamp(zoom*Math.exp(-Math.sign(e.deltaY)*.09),.45,4); draw();
-},{passive:false});
-window.addEventListener('resize',()=>draw());
-draw();
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+  dolly(Math.exp(clamp(event.deltaY * unit * .0015, -.6, .6)));
+}, {passive: false});
+canvas.onkeydown = event => {
+  switch (event.key) {
+    case 'ArrowLeft': orbit(-12,0); break;
+    case 'ArrowRight': orbit(12,0); break;
+    case 'ArrowUp': orbit(0,12); break;
+    case 'ArrowDown': orbit(0,-12); break;
+    case '+': case '=': dolly(.9); break;
+    case '-': dolly(1/.9); break;
+    case 'Home': resetView(); break;
+    default: return;
+  }
+  event.preventDefault();
+};
+window.addEventListener('resize', requestFrame);
+draw(); updateControls();
 </script>
+</body>
 </html>
