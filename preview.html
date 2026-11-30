@@ -154,13 +154,72 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
   .facts{gap:8px 10px}
   .acts{margin:10px 0 8px}
 }
+.app{width:100%;max-width:100vw;grid-template-columns:minmax(0,1fr);overflow:clip}
+.app>header,.main,.map,.rail,.bot{min-width:0}
+.scenario-settings{display:contents}
+.archive-detail-label{padding:0 0 8px}
+.dimension{position:absolute;right:14px;top:12px;background:var(--panel);z-index:3}
+.dimension button{min-width:42px;min-height:34px}
+.viewctl{top:53px}
+.archive-only{display:none!important}
+.archive-mode .archive-only{display:block!important}
+.archive-mode .operator-only,.archive-mode #map>.viewctl:not(.archive-only),.archive-mode #map>.scale,.archive-mode #map>.north,.archive-mode #map>.mode,.archive-mode #summary,.archive-mode #viso-evidence{display:none!important}
+.archive-mode .rail.archive-only{display:flex!important}
+#archive-rows .row{width:100%;text-align:left}
+#archive-rows .row[aria-pressed="true"]{background:#152230;border-left-color:var(--select)}
+.archive-mode #archive-view-controls{display:flex!important}
+.archive-mode #archive-summary{display:block!important}
+.archive-mode #archive-evidence{display:block!important}
+
+.archive-control{position:relative;flex:1;max-width:320px;min-width:60px}
+#archive-outage-band{position:absolute;left:0;right:0;bottom:-3px;height:5px;margin:0 8px;pointer-events:none}
+#archive-outage-band i{position:absolute;top:0;bottom:0;border-inline:2px solid var(--watch);background:#a87a35}
+#archive-outage{display:flex;align-items:center;gap:5px;font:11px var(--mono);color:var(--watch)}
+#archive-outage[hidden],.app:not(.archive-mode) #archive-outage{display:none}
+#archive-outage button{padding:4px 7px;color:var(--ink)}
+@media(max-width:760px){#archive-outage{order:1;width:100%;justify-content:center}}
+#archive-frame{width:100%}
+@media(min-width:761px) and (max-width:1050px){
+  header.top{gap:5px;padding:0 8px}
+  header.top .sim{display:block}
+  header.top .simulation-detail{display:none}
+  header.top select[id="mode"]{min-width:0}
+}
+@media(max-width:760px){
+  .app{height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}
+  .app>header{display:flex;flex-wrap:wrap;gap:4px 6px;padding:4px 8px}
+  header.top .brand{font-size:13px}
+  header.top .sim{display:block;font-size:9px;padding:4px}
+  header.top .simulation-detail,header.top .diag{display:none}
+  header.top .camera-link{margin-left:auto;font-size:0;padding:6px}
+  header.top .camera-link::after{content:"Evidence ↗";font:600 10px var(--mono)}
+  header.top #viso-btn{max-width:68px;padding:5px;overflow:hidden}
+  header.top #viso-text{overflow:hidden;text-overflow:ellipsis}
+  .scenario-settings{order:1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr);gap:4px;width:100%}
+  header.top #scenario,header.top select[id="mode"]{min-width:0;width:100%;max-width:none;font-size:12px;height:30px}
+  header.top .seg button{min-width:25px;padding:4px}
+  #archive-summary{left:6px;top:6px;min-width:0;padding:4px 6px;pointer-events:none}
+  #archive-summary .h,#archive-summary .row,#archive-summary .src{display:none}
+  #archive-summary .n{font-size:11px;margin:0}
+  #archive-view-controls{right:6px;gap:2px;align-items:flex-end}
+  #archive-view-controls button{width:32px;height:29px}
+  #archive-view-controls .wide{width:auto;padding:0 4px}
+  #archive-evidence{right:6px;bottom:6px;width:auto;max-width:55%}
+  .main{grid-template-columns:1fr;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+  .rail{border-left:0;border-top:1px solid var(--line)}
+  .bot{flex-wrap:wrap;gap:5px;padding:5px 8px}
+  .bot button{min-height:34px}
+  .dimension button{min-height:40px}
+  .viewctl{top:58px}
+}
 </style>
 </head>
 <body>
 <div class="app">
   <header class="top">
     <div class="brand"><span class="mark"></span>DroneWatch</div>
-    <span class="sim" title="Synthetic counter-UAS track picture">SIMULATION · NOT LIVE</span>
+    <span class="sim" title="Synthetic counter-UAS track picture">SYNTHETIC<span class="simulation-detail"> SIMULATION · NOT LIVE</span></span>
+    <div class="scenario-settings">
     <select id="scenario" aria-label="Scenario">
       <option value="operator_demo">Incoming group</option>
       <option value="operator_demo_signal_loss">Incoming group + contact loss</option>
@@ -170,6 +229,7 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
     </div>
     <span class="lbl">Sensor loss</span>
     <select id="mode" aria-label="Sensor-loss demonstration"><option value="normal">Normal operation</option></select>
+    </div>
     <span class="spacer"></span>
     <a class="camera-link" href="/camera" title="Sensor replay and live Viso results">VISO EVIDENCE ↗</a>
     <button class="viso" id="viso-btn" title="Viso Now connection"><span class="dot" id="viso-dot"></span><span id="viso-text">VISO</span></button>
@@ -178,9 +238,29 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
 
   <div class="main">
     <section class="map" id="map">
-      <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Tactical picture"></svg>
+      <div class="seg dimension" role="group" aria-label="Map view"><button id="view-2d" aria-pressed="true">2D</button><button id="view-3d" aria-pressed="false" title="Review a recorded synthetic flight in 3D">3D</button></div>
+      <svg class="archive-only" id="archive-stage" xmlns="http://www.w3.org/2000/svg" aria-label="Recorded synthetic flight in three dimensions"></svg>
+      <div class="summary archive-only" id="archive-summary">
+        <div class="h">RECORDED CONTACTS</div><div class="n" id="archive-total">—</div>
+        <div class="row"><span><i class="k" style="background:var(--high)"></i>HIGH</span><span id="archive-high">—</span></div>
+        <div class="row"><span><i class="k" style="background:var(--watch)"></i>WATCH</span><span id="archive-watch">—</span></div>
+        <div class="row"><span><i class="k" style="background:var(--low)"></i>LOW</span><span id="archive-low">—</span></div>
+        <div class="src">RADAR · <span id="archive-radar">—</span></div>
+      </div>
+      <div class="viewctl archive-only" id="archive-view-controls" aria-label="Archive viewpoint">
+        <button id="archive-zoom-in" aria-label="Zoom in on archive">+</button>
+        <button id="archive-zoom-out" aria-label="Zoom out of archive">−</button>
+        <button id="archive-left" aria-label="Rotate archive view left">↶</button>
+        <button id="archive-right" aria-label="Rotate archive view right">↷</button>
+        <button class="wide" id="archive-home">RESET VIEW</button>
+      </div>
+      <details class="viso-evidence archive-only" id="archive-evidence" open>
+        <summary>VISO EVIDENCE <span class="ev-badge">Archive</span></summary>
+        <div class="ev-body"><div class="ev-caption">Recorded replay · no external evidence</div></div>
+      </details>
+      <svg class="operator-only" id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Tactical picture"></svg>
       <div class="summary" id="summary" aria-live="polite"></div>
-      <div class="mode" id="mode" hidden>FOCUS</div>
+      <div class="mode" id="map-mode" hidden>FOCUS</div>
       <div class="viewctl">
         <button id="zoom-in" title="Zoom in">+</button>
         <button id="zoom-out" title="Zoom out">−</button>
@@ -205,10 +285,22 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
       </details>
     </section>
 
-    <aside class="rail">
+    <aside class="rail operator-only">
       <div class="rail-h"><span>CONTACTS</span><span class="c" id="contact-count">loading…</span></div>
       <div class="rows" id="rows"></div>
       <div class="card" id="card"><div class="empty">Select a contact on the map or in the list.</div></div>
+    </aside>
+    <aside class="rail archive-only" aria-label="Recorded contacts">
+      <div class="rail-h"><span>CONTACTS</span><span class="c" id="archive-count"></span></div>
+      <div class="rows" id="archive-rows"></div>
+      <div class="card" id="archive-card">
+        <div class="empty" id="archive-prompt">Select a recorded contact.</div>
+        <div id="archive-detail" hidden>
+          <div class="rail-h archive-detail-label">SELECTED RECORD</div>
+          <div class="top"><span class="cid" id="archive-id"></span><span class="badge" id="archive-priority"></span></div>
+          <div class="facts"><div class="f"><div class="k">RECORDED ALTITUDE</div><div class="v" id="archive-altitude"></div></div>
+          <div class="f"><div class="k">RECORDED STATUS</div><div class="v" id="archive-status"></div></div></div>
+        </div></div>
     </aside>
   </div>
 
@@ -218,7 +310,12 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
     <button id="reset">Reset</button>
     <span class="lbl">Speed</span>
     <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <div class="archive-only archive-control"><input type="range" min="0" value="0" id="archive-frame" aria-label="Recorded frame"><span hidden id="archive-outage-band" aria-hidden="true"><i></i></span></div>
     <span class="clock" id="clock">T+00.0 <span class="of">/ 90 s</span></span>
+    <div id="archive-outage" role="group" aria-label="Seek to recorded radar outage boundary" hidden>
+      <span id="archive-outage-label"></span>
+      <button id="archive-outage-start">Start</button><button id="archive-outage-end">End</button>
+    </div>
   </footer>
 </div>
 
@@ -230,6 +327,7 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
   <div class="kv" id="viso-kv">Loading…</div>
 </div>
 
+<script src="/assets/operator-map-3d.js"></script>
 <script id="operator-core">
 // Pure display logic: no DOM, no network. Extracted by tests/operator.test.cjs.
 const OP=(()=>{
@@ -443,9 +541,149 @@ if(typeof module!=='undefined') module.exports=OP;
     mc:null, mcKey:null, referenceByTrack:{},
   };
   window.OPSTATE=state;
+  const archive={active:false, viewer:null, playback:OP.createPlayback([]), selected:null,
+    timer:null, generation:0, resume2d:false, speed2d:'1', settings:null, error:''};
+
+  function syncMenus(settings){
+    $('scenario').value=settings.scenario;
+    $('mode').value=settings.mode;
+    for(const b of document.querySelectorAll('#count-seg button'))
+      b.setAttribute('aria-pressed',String(Number(b.dataset.n)===settings.count));
+  }
+  function pauseArchive(){
+    clearInterval(archive.timer);
+    archive.playback.pause();
+  }
+  function playArchive(){
+    pauseArchive();
+    if(!archive.playback.play()) return;
+    archive.timer=setInterval(()=>{
+      archive.playback.step(1);
+      if(!archive.playback.playing) pauseArchive();
+      renderArchive();
+    },1000/(archive.viewer.frame_hz*Number($('speed').value)));
+    renderArchive();
+  }
+  async function loadArchive(index=0){
+    pauseArchive();
+    archive.viewer?.dispose();
+    const generation=++archive.generation;
+    archive.viewer=null; archive.selected=null; archive.error='';
+    archive.playback=OP.createPlayback([]);
+    showOutage(null);
+    $('archive-stage').replaceChildren();
+    renderArchive();
+    try{
+      const viewer=await window.ArchiveMap.open($('archive-stage'),archive.settings);
+      if(!archive.active||generation!==archive.generation){viewer.dispose();return;}
+      archive.viewer=viewer;
+      archive.playback=OP.createPlayback(viewer.frames);
+      archive.playback.seek(index);
+      showOutage(viewer);
+    }catch(e){
+      if(generation!==archive.generation||!archive.active) return;
+      archive.error='Recording unavailable';
+    }
+    renderArchive();
+  }
+  function showOutage(viewer){
+    const interval=viewer?.radar_off?.[0];
+    const group=$('archive-outage'), band=$('archive-outage-band');
+    group.hidden=band.hidden=!interval;
+    if(!interval) return;
+    const [start,end]=interval;
+    $('archive-outage-label').textContent='Radar off '+start+'–'+end+' s';
+    const boundaries=interval.map(t=>viewer.frames.findIndex(frame=>frame.t>=t));
+    const last=Math.max(1,viewer.frames.length-1);
+    band.firstElementChild.style.left=(100*boundaries[0]/last)+'%';
+    band.firstElementChild.style.width=(100*(boundaries[1]-boundaries[0])/last)+'%';
+    for(const [i,key] of ['start','end'].entries()){
+      const button=$('archive-outage-'+key);
+      button.textContent=(i?'End ':'Start ')+interval[i]+' s';
+      button.dataset.frame=String(boundaries[i]);
+    }
+  }
+  function chooseArchive(id){
+    archive.selected=id;
+    renderArchive();
+  }
+  function renderArchive(){
+    const p=archive.playback, frame=p.frame(), tracks=frame?.tracks||[];
+    const viewer=archive.viewer;
+    if(viewer) viewer.show(p.index,archive.selected,chooseArchive);
+    $('archive-total').textContent=viewer?tracks.length+(tracks.length===1?' TRACK':' TRACKS'):'—';
+    for(const [id,label] of [['high','HIGH PRIORITY'],['watch','WATCH'],['low','LOW PRIORITY']])
+      $('archive-'+id).textContent=viewer?String(tracks.filter(t=>t.priority===label).length):'—';
+    const radar=frame?.radar;
+    $('archive-radar').textContent=radar||'—';
+    $('archive-radar').className=radar==='REPORTING'?'ok':radar==='OFFLINE'?'bad':radar?'deg':'unk';
+    $('archive-count').textContent=viewer?String(tracks.length):archive.error||'Loading…';
+    const rows=$('archive-rows');
+    const ids=tracks.map(t=>t.id);
+    // Reuse buttons so a playing recording preserves keyboard focus.
+    const existing=new Map(Array.from(rows.children,b=>[b.dataset.id,b]));
+    for(const t of tracks){
+      let b=existing.get(t.id);
+      if(!b){
+        b=document.createElement('button'); b.className='row'; b.dataset.id=t.id;
+        for(const cls of ['id','pr','rg','mv']){
+          const span=document.createElement('span');span.className=cls;b.append(span);
+        }
+        b.addEventListener('click',()=>chooseArchive(t.id)); rows.append(b);
+      }
+      const [id,priority,altitude,status]=b.children;
+      id.textContent=t.id;
+      priority.textContent=SHORT[t.priority]||t.priority||'';
+      priority.className='pr '+OP.priorityClass(t.priority);
+      altitude.textContent=Number.isFinite(t.altitude_m)?t.altitude_m+' m altitude':'Altitude unavailable';
+      status.textContent=t.status||'—';
+      b.setAttribute('aria-pressed',String(archive.selected===t.id));
+    }
+    for(const [id,b] of existing) if(!ids.includes(id)) b.remove();
+    const t=tracks.find(item=>item.id===archive.selected);
+    $('archive-prompt').hidden=!!t;
+    $('archive-detail').hidden=!t;
+    if(t){
+      $('archive-id').textContent=t.id;
+      $('archive-priority').textContent=t.priority||'—';
+      $('archive-priority').className='badge '+OP.priorityClass(t.priority);
+      $('archive-altitude').textContent=Number.isFinite(t.altitude_m)?t.altitude_m+' m':'—';
+      $('archive-status').textContent=t.status||'—';
+    }
+    $('archive-frame').max=Math.max(0,p.total-1); $('archive-frame').value=p.index;
+    $('archive-frame').disabled=!viewer;
+    $('clock').textContent=viewer?'T+'+(frame?.t||0).toFixed(1)+' / '+viewer.duration_s+' s':'—';
+    $('play').disabled=!viewer||p.playing||p.done;
+    $('pause').disabled=!p.playing;
+  }
+  function setArchive(active){
+    if(archive.active===active) return;
+    if(active){
+      archive.resume2d=state.playback.playing; archive.speed2d=$('speed').value;
+      stop(); state.drag=null;
+    }else{
+      pauseArchive(); archive.viewer?.dispose(); archive.viewer=null; archive.generation++;
+    }
+    archive.active=active;
+    document.querySelector('.app').classList.toggle('archive-mode',active);
+    $('view-3d').setAttribute('aria-pressed',String(active));
+    $('view-2d').setAttribute('aria-pressed',String(!active));
+    if(active){
+      archive.settings={scenario:state.scenario,count:state.count,mode:state.lossMode};
+      $('ev-video').pause();
+      loadArchive(state.playback.index);
+    }else{
+      syncMenus({scenario:state.scenario,count:state.count,mode:state.lossMode});
+      $('speed').value=archive.speed2d;
+      resizeViewport(); render();
+      if(archive.resume2d) start();
+    }
+  }
 
   /* ---------------- data ---------------- */
+  let operatorLoad=0;
   async function load(){
+    const generation=++operatorLoad;
     stop();
     state.playback=OP.createPlayback([]); state.lastFrame=-1;
     clearEvidence();
@@ -454,18 +692,19 @@ if(typeof module!=='undefined') module.exports=OP;
     const url=`/api/preview/tracks?name=${encodeURIComponent(state.scenario)}&seed=${state.seed}&count=${state.count}&mode=${encodeURIComponent(state.lossMode)}`;
     let data;
     try{ const r=await fetch(url); if(!r.ok) throw new Error(r.status); data=await r.json(); }
-    catch(e){ $('contact-count').textContent='load failed'; return; }
+    catch(e){ if(generation===operatorLoad) $('contact-count').textContent='load failed'; return; }
+    if(generation!==operatorLoad) return;
     state.data=data; state.site=data.site||state.site;
     state.playback=OP.createPlayback(data.frames||[]);
     if(Array.isArray(data.modes)){
       const sel=$('mode'); sel.replaceChildren();
       for(const m of data.modes){const o=document.createElement('option');o.value=m.id;o.textContent=m.label;sel.append(o)}
-      sel.value=data.mode||state.lossMode;
+      sel.value=archive.active?archive.settings.mode:data.mode||state.lossMode;
     }
     resizeViewport();
     state.mode='operator'; state.target=null;
     state.camera=OP.operatorCamera(firstPopulatedFrame().tracks,state.site,state.viewport)||state.camera;
-    $('clock').innerHTML=`T+00.0 <span class="of">/ ${Math.round(data.duration_s||90)} s</span>`;
+    if(archive.active) return;
     render();
   }
   function firstPopulatedFrame(){
@@ -492,21 +731,21 @@ if(typeof module!=='undefined') module.exports=OP;
 
   /* ---------------- camera ---------------- */
   function resizeViewport(){
-    const r=$('stage').getBoundingClientRect();
+    const r=$('map').getBoundingClientRect();
     state.viewport={w:Math.max(320,r.width),h:Math.max(240,r.height)};
   }
   function currentTracks(){ const f=state.playback.frame(); return f?f.tracks:[]; }
 
-  function overview(){ state.mode='operator'; state.target=null; $('mode').hidden=true; syncViewButtons(); }
+  function overview(){ state.mode='operator'; state.target=null; $('map-mode').hidden=true; syncViewButtons(); }
   function focusSelected(follow){
     const t=OP.resolveSelection(state.selectedId,currentTracks());
     if(!t) return;
     state.mode=follow?'follow':'focus';
     state.target=OP.focusCamera(t,state.site,state.viewport);
-    $('mode').hidden=false; $('mode').textContent=follow?'FOLLOWING '+t.id:'FOCUS '+t.id;
+    $('map-mode').hidden=false; $('map-mode').textContent=follow?'FOLLOWING '+t.id:'FOCUS '+t.id;
     syncViewButtons();
   }
-  function manual(){ if(state.mode!=='manual'){ state.mode='manual'; state.target=null; $('mode').hidden=false; $('mode').textContent='MANUAL VIEW'; syncViewButtons(); } }
+  function manual(){ if(state.mode!=='manual'){ state.mode='manual'; state.target=null; $('map-mode').hidden=false; $('map-mode').textContent='MANUAL VIEW'; syncViewButtons(); } }
   function syncViewButtons(){
     $('v-overview').setAttribute('aria-pressed',String(state.mode==='operator'));
     renderCard();
@@ -527,6 +766,7 @@ if(typeof module!=='undefined') module.exports=OP;
   function tick(now){
     const dt=state.lastRaf?Math.min(0.1,(now-state.lastRaf)/1000):0.016;
     state.lastRaf=now;
+    if(archive.active){requestAnimationFrame(tick);return;}
     if(state.mode==='operator') steerOperator();
     if(state.mode==='follow'){
       const t=OP.resolveSelection(state.selectedId,currentTracks());
@@ -543,7 +783,7 @@ if(typeof module!=='undefined') module.exports=OP;
   }
 
   /* ---------------- rendering ---------------- */
-  function render(){ draw(); renderRows(); renderCard(); renderClock(); renderSummary(); syncTransport(); }
+  function render(){ if(archive.active) return; draw(); renderRows(); renderCard(); renderClock(); renderSummary(); syncTransport(); }
 
   const svg=(tag,attrs)=>{const e=document.createElementNS(NS,tag);for(const k in attrs) e.setAttribute(k,attrs[k]);return e};
   const fmtRange=m=>m>=1000?`${(m/1000).toFixed(2)} km`:`${Math.round(m)} m`;
@@ -560,6 +800,7 @@ if(typeof module!=='undefined') module.exports=OP;
   }
 
   function draw(){
+    if(archive.active) return;
     const stage=$('stage'); resizeViewport();
     const {w,h}=state.viewport, P=OP.project(state.camera,state.viewport), sc=state.camera.scale;
     stage.replaceChildren();
@@ -789,6 +1030,7 @@ if(typeof module!=='undefined') module.exports=OP;
     return `<div class="airframe-card"><div class="airframe-heading"><span>REFERENCE ILLUSTRATION</span><strong>${ref.name}</strong></div><div class="airframe-image" role="img" aria-label="${ref.name} reference illustration" style="--airframe-position:${ref.position}"><svg viewBox="0 0 300 180" aria-hidden="true"><g fill="#b1c2ca" stroke="#d6e5e9" stroke-width="1.4" stroke-linejoin="round">${ref.shape}</g></svg></div><div class="airframe-examples" role="group" aria-label="Choose a reference illustration">${AIRFRAME_REFERENCES.map((item,i)=>`<button type="button" data-reference="${i}" aria-pressed="${i===index}">${item.tab}</button>`).join('')}</div></div>`;
   }
   function renderCard(){
+    if(archive.active) return;
     const card=$('card');
     const t=OP.resolveSelection(state.selectedId,currentTracks());
     if(!t){ card.innerHTML=`<div class="empty">${state.selectedId?state.selectedId+' is no longer reported.':'Select a contact on the map or in the list.'}</div>`; return; }
@@ -847,6 +1089,7 @@ identity   tracker-assigned, not ground truth</div></details>`;
     $('clock').innerHTML=`T+${t.toFixed(1).padStart(4,'0')} <span class="of">/ ${dur} s</span>`;
   }
   function syncTransport(){
+    if(archive.active) return;
     const p=state.playback;
     $('play').disabled=p.playing||p.done||!p.total; $('pause').disabled=!p.playing;
     syncEvidenceVideo();
@@ -881,22 +1124,40 @@ identity   tracker-assigned, not ground truth</div></details>`;
   /* ---------------- input ---------------- */
   function bind(){
     for(const event of ['mousedown','wheel','dblclick']) $('viso-evidence').addEventListener(event,e=>e.stopPropagation());
-    $('play').addEventListener('click',start);
-    $('pause').addEventListener('click',stop);
-    $('reset').addEventListener('click',reset);
-    $('speed').addEventListener('change',()=>{ if(state.playback.playing) start(); });
-    $('scenario').addEventListener('change',e=>{ state.scenario=e.target.value; state.selectedId=null; load(); });
-    $('mode').addEventListener('change',e=>{ state.lossMode=e.target.value; load(); });
+    $('archive-evidence').open=!window.matchMedia('(max-width:760px)').matches;
+    for(const [id,factor] of [['archive-zoom-in',1.25],['archive-zoom-out',0.8]])
+      $(id).addEventListener('click',()=>archive.viewer?.zoom(factor));
+    for(const [id,degrees] of [['archive-left',-15],['archive-right',15]])
+      $(id).addEventListener('click',()=>archive.viewer?.orbit(degrees));
+    $('archive-home').addEventListener('click',()=>archive.viewer?.resetView());
+    $('view-2d').addEventListener('click',()=>setArchive(false));
+    $('view-3d').addEventListener('click',()=>setArchive(true));
+    for(const key of ['start','end']){
+      const button=$('archive-outage-'+key);
+      button.addEventListener('click',()=>{
+        if(!archive.active||!archive.viewer?.radar_off.length) return;
+        pauseArchive();
+        archive.playback.seek(Number(button.dataset.frame));
+        renderArchive();
+      });
+    }
+    $('archive-frame').addEventListener('input',e=>{pauseArchive();archive.playback.seek(Number(e.target.value));renderArchive();});
+    $('play').addEventListener('click',()=>archive.active?playArchive():start());
+    $('pause').addEventListener('click',()=>{if(archive.active){pauseArchive();renderArchive();}else stop();});
+    $('reset').addEventListener('click',()=>{if(archive.active){pauseArchive();archive.playback.reset();renderArchive();}else reset();});
+    $('speed').addEventListener('change',()=>{ if(archive.active){if(archive.playback.playing)playArchive();}else if(state.playback.playing) start(); });
+    $('scenario').addEventListener('change',e=>{ if(archive.active){archive.settings.scenario=e.target.value;loadArchive();return;} state.scenario=e.target.value; state.selectedId=null; load(); });
+    $('mode').addEventListener('change',e=>{ if(archive.active){archive.settings.mode=e.target.value;loadArchive();return;} state.lossMode=e.target.value; load(); });
     for(const b of document.querySelectorAll('#count-seg button')){
       b.addEventListener('click',()=>{
         for(const o of document.querySelectorAll('#count-seg button')) o.setAttribute('aria-pressed','false');
-        b.setAttribute('aria-pressed','true'); state.count=parseInt(b.dataset.n,10); state.selectedId=null; load();
+        b.setAttribute('aria-pressed','true'); if(archive.active){archive.settings.count=Number(b.dataset.n);loadArchive();return;} state.count=parseInt(b.dataset.n,10); state.selectedId=null; load();
       });
     }
     $('v-overview').addEventListener('click',overview);
     $('zoom-in').addEventListener('click',()=>{manual();state.camera=OP.zoomAt(state.camera,1.5,state.viewport.w/2,state.viewport.h/2,state.viewport);draw()});
     $('zoom-out').addEventListener('click',()=>{manual();state.camera=OP.zoomAt(state.camera,1/1.5,state.viewport.w/2,state.viewport.h/2,state.viewport);draw()});
-    const map=$('map');
+    const map=$('stage');
     map.addEventListener('wheel',ev=>{
       ev.preventDefault(); manual();
       const r=map.getBoundingClientRect(), f=Math.exp(-ev.deltaY*0.0018);
@@ -912,7 +1173,7 @@ identity   tracker-assigned, not ground truth</div></details>`;
       state.drag.x=ev.clientX; state.drag.y=ev.clientY; draw();
     });
     window.addEventListener('mouseup',()=>{ state.drag=null; });
-    window.addEventListener('resize',()=>{ resizeViewport(); draw(); });
+    window.addEventListener('resize',()=>{ if(archive.active) renderArchive(); else {resizeViewport();draw();} });
     $('viso-btn').addEventListener('click',()=>{ $('connections').hidden=false; refreshViso(); });
     $('close-connections').addEventListener('click',()=>{ $('connections').hidden=true; });
   }
@@ -937,6 +1198,7 @@ ${v.configured?'':'\nSet the shared secret to enable deliveries. Until then this
 
   let evidencePolling=false, evidenceSignature='', evidenceMedia='', evidenceContext=null;
   function syncEvidenceVideo(){
+    if(archive.active) return;
     const video=$('ev-video'), c=evidenceContext, f=state.playback.frame();
     if(!c||!f||!Number.isFinite(video.duration)) return;
     const matches=c.scenario===state.scenario&&c.seed===state.seed&&c.count===state.count&&c.mode===state.lossMode;
@@ -957,7 +1219,7 @@ ${v.configured?'':'\nSet the shared secret to enable deliveries. Until then this
     $('ev-note').textContent='Narrative evidence · no position update to the tracker.';
   }
   async function refreshEvidence(){
-    if(evidencePolling) return;
+    if(archive.active||evidencePolling) return;
     evidencePolling=true;
     const f=state.playback.frame(), query=new URLSearchParams({name:state.scenario,seed:String(state.seed),count:String(state.count),mode:state.lossMode,t:String(f?f.t:0)});
     const requestedContext=[state.scenario,state.seed,state.count,state.lossMode].join('|'), requestedTime=f?f.t:0;
@@ -966,7 +1228,7 @@ ${v.configured?'':'\nSet the shared secret to enable deliveries. Until then this
       if(!replies[0].ok||!replies[1].ok) throw new Error('unavailable');
       const [data,camera]=await Promise.all(replies.map(r=>r.json()));
       const currentFrame=state.playback.frame();
-      if(requestedContext!==[state.scenario,state.seed,state.count,state.lossMode].join('|')||(currentFrame?currentFrame.t:0)<requestedTime) return;
+      if(archive.active||requestedContext!==[state.scenario,state.seed,state.count,state.lossMode].join('|')||(currentFrame?currentFrame.t:0)<requestedTime) return;
       const clip=(camera.media||[]).filter(item=>/^schematic-\d+\.mp4$/.test(item.filename)).sort((a,b)=>b.filename.localeCompare(a.filename,undefined,{numeric:true}))[0];
       if(clip) evidenceContext=clip.scenario_context||null;
       if(clip&&clip.url&&clip.url.startsWith('/api/camera/media/')&&clip.url!==evidenceMedia){
@@ -1007,11 +1269,18 @@ ${v.configured?'':'\nSet the shared secret to enable deliveries. Until then this
     let artAttempts=0;
     const loadReferenceArt=()=>{const art=new Image();art.onload=()=>document.documentElement.classList.add('drone-art-ready');art.onerror=()=>{if(++artAttempts<30)setTimeout(loadReferenceArt,4000);};art.src='/assets/drone-types.png';};
     loadReferenceArt();
-    const eventDemo=new URLSearchParams(location.search).get('demo')==='viso';
+    const params=new URLSearchParams(location.search);
+    const eventDemo=params.get('demo')==='viso', archiveEntry=params.get('view')==='3d';
     if(eventDemo){state.lossMode='radar_off_30s_viso';$('speed').value='2';$('viso-evidence').open=true;}
     bind(); requestAnimationFrame(tick); refreshViso(); setInterval(refreshViso,8000);
     await load();
-    if(eventDemo&&state.data){const i=state.data.frames.findIndex(frame=>frame.t>=35);if(i>=0)state.playback.seek(i);render();start();}
+    if(eventDemo&&state.data&&!archive.active){
+      const i=state.data.frames.findIndex(frame=>frame.t>=35);
+      if(i>=0) state.playback.seek(i);
+      render();
+      if(!archiveEntry) start();
+    }
+    if(archiveEntry) setArchive(true);
     refreshEvidence();setInterval(refreshEvidence,2000);
   }
   init();

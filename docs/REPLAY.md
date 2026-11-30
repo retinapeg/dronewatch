@@ -1,5 +1,18 @@
 # Track evaluation replay
 
+The original operator dashboard has a **2D / 3D** switch above the map. To open
+it locally, serve the `site/` directory as described in the [dashboard
+instructions](../site/README.md). Its two scenarios, 3 / 6 / 10 contact
+choices and nine sensor-loss modes select one of 54 recorded runs at seed 42.
+Switching to 3D opens the selected recording at the current frame. Drag to
+orbit, scroll or pinch to zoom, and use the scrubber to move through the run.
+When the recording declares a radar outage, a band under the scrubber marks
+the interval. The Start and End buttons pause at the corresponding frames.
+The 3D contact list shows the archived priority, status and altitude. Returning
+to 2D restores the original selection, time and playback state.
+
+## Standalone truth comparison
+
 Open [replay.html](../replay.html) directly in a browser. It embeds a recording
 of the 90-second `operator_demo`, seed 42, six contacts, in
 `radar_off_30s_viso` mode. It starts paused at the first reacquisition during
@@ -63,7 +76,15 @@ immutable 5 Hz snapshot at or before the requested time, clamped to the run.
 | --- | --- |
 | Vertical covariance or a 3D uncertainty volume | The filter estimates planar position and velocity. The recorded ellipse describes horizontal uncertainty only. Altitude has no estimated covariance. |
 | Radar location, range or coverage volume | The scenario's radar has no specified position, range limit or vertical field of view. The protected-site radius belongs to the site. |
-| Camera coverage wedge, cue bearings and targets | The model defines a horizontal camera sector. By agreement this offline truth comparison shows the camera position, cue timestamps and the return-to-rest command. It omits time-aligned pointing geometry alongside the true routes. The observation-only schematic has its own sector view. |
+| Camera coverage wedge, cue bearings and targets | The model defines a horizontal camera sector. The 3D views omit synchronized pointing geometry alongside aircraft paths. The standalone replay marks the camera position and cue times. The [observation-only schematic](SYNTHETIC_CAMERA.md) shows the sector. |
 | Per-track classification and threat score | These tracker snapshots emit status and rule-based attention priority. There is no fused class or threat score in this run. Generator truth classes, individual sensor evidence and schematic artwork labels would misrepresent what the tracker knows. |
 | An attributed sensor or sub-frame time for each reacquisition | Reacquisition markers are derived from consecutive 5 Hz snapshots. A nearby cue alone cannot establish which observation caused a particular update. |
 | Intermediate positions, future paths, extruded buildings or live Viso results | The replay draws only recorded samples, the modelled site footprint and the fixed simulated camera. Site architecture and live external results are outside this recording. |
+
+The dashboard's **3D** switch has these additional limits.
+
+| Item | Reason |
+| --- | --- |
+| Generator truth, truth-to-track links and contact-level cue or reacquisition markers | The dashboard plays the tracker's recorded view. The separate six-contact evaluation export adds generator truth and post-run associations, and its timeline includes each cue and reacquisition. |
+| Sensor positions and camera video | The 3D map plots the site and archived track estimates. The standalone replay marks the fixed camera. The tracker recordings contain no camera footage. |
+| Live evidence, handover controls and sampled future paths | The 3D view reads finished recordings. Its contact selection and playhead are local to the replay. |

@@ -260,6 +260,13 @@ contact is drawn with its behaviour-shaped containment region, and selecting
 one fetches and draws sampled paths from `GET /api/preview/paths`. The track
 picture is labelled "SIMULATION · NOT LIVE".
 
+Use the **2D / 3D** switch at the top right of the map to inspect the recorded
+flights in three dimensions. The scenario, contact-count and sensor-loss
+controls select among the 54 bundled recordings. In 3D, drag to orbit, scroll
+or pinch to zoom, and scrub the timeline to inspect a frame. Recorded altitude
+places each contact above the ground. Its 95% horizontal ellipse is drawn at
+ground level. Switching back restores the previous 2D selection and playhead.
+
 - `/preview?demo=viso` starts the 30 s outage with the cued camera at T+35 at 2x
   speed, with the Viso evidence inset open. The inset shows Viso results
   received by this server, if any; they are non-spatial evidence and do not

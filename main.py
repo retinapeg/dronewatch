@@ -403,6 +403,23 @@ def drone_reference_art() -> FileResponse:
     return FileResponse(BASE_DIR / "static" / "drone-types.png", media_type="image/png")
 
 
+@app.get("/assets/operator-map-3d.js")
+def operator_map_3d() -> FileResponse:
+    return FileResponse(BASE_DIR / "site" / "assets" / "operator-map-3d.js",
+                        media_type="text/javascript")
+
+
+@app.get("/assets/archive/{filename}")
+def operator_map_recording(filename: str) -> FileResponse:
+    """Serve the same fixed synthetic recordings used by the static demo."""
+    if not re.fullmatch(r"tracks__operator_demo(?:_signal_loss)?__42__(?:3|6|10)__[a-z0-9_]+\.json", filename):
+        raise HTTPException(status_code=404)
+    path = BASE_DIR / "site" / "api" / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="application/json")
+
+
 @app.get("/preview/diagnostics")
 def preview_diagnostics() -> FileResponse:
     """The raw-observation research view, kept rather than deleted."""

@@ -15,6 +15,143 @@ const replay = vm.runInThisContext(`(document => {${source}\nreturn REPLAY;})`)(
 const run = replay.data;
 const reference = JSON.parse(read('site/api/tracks__operator_demo__42__6__radar_off_30s_viso.json'));
 
+for (const entry of ['preview.html', 'site/index.html', 'site/preview/index.html']) {
+  test(`${entry} offers both original scenarios and starts in the 2D view`, () => {
+    const page = read(entry);
+    const scenario = page.match(/<select\b[^>]*\bid="scenario"[^>]*>([\s\S]*?)<\/select>/);
+    assert.ok(scenario, 'scenario menu exists');
+    const choices = [...scenario[1].matchAll(/<option\s+value="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(choices, ['operator_demo', 'operator_demo_signal_loss']);
+
+    for (const [id, pressed] of [['view-2d', 'true'], ['view-3d', 'false']]) {
+      const button = page.match(new RegExp(`<button\\b[^>]*\\bid="${id}"[^>]*>`));
+      assert.ok(button, `missing ${id} button`);
+      assert.ok(button[0].includes(`aria-pressed="${pressed}"`), `${id} selection`);
+    }
+    assert.match(page, /<svg\b[^>]*\bid="stage"/);
+    assert.match(page, /<svg\b[^>]*\bid="archive-stage"/);
+    assert.match(page, /<input\b(?=[^>]*\bid="archive-frame")(?=[^>]*\btype="range")[^>]*>/);
+    for (const id of ['archive-outage-start', 'archive-outage-end']) {
+      assert.ok(new RegExp(`<button\\b[^>]*\\bid="${id}"`).test(page), `missing ${id} button`);
+    }
+  });
+}
+
+class SvgNode extends EventTarget {
+  constructor(name) {
+    super();
+    this.name = name;
+    this.attrs = {};
+    this.style = {};
+    this.children = [];
+  }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  getBoundingClientRect() { return {width:800, height:480}; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  all(name) {
+    return this.children.flatMap(child => [...(child.name === name ? [child] : []), ...child.all(name)]);
+  }
+}
+
+function archiveViewer(fetch, staticSite = false) {
+  const window = {};
+  const document = {createElementNS: (_, name) => new SvgNode(name), currentScript: {
+    src: 'https://example.invalid/demo/assets/operator-map-3d.js',
+    hasAttribute: name => name === 'data-static-archive' && staticSite
+  }};
+  class ResizeObserver { observe() {} disconnect() {} }
+  vm.runInNewContext(read('site/assets/operator-map-3d.js'), {window, document, fetch, URL, AbortController, ResizeObserver});
+  return window.ArchiveMap;
+}
+
+async function renderSamples(samples) {
+  const frames = samples.map((sample, t) => ({
+    t, tracks: [{id:'sample', x:10, y:20, altitude_m:5, ell:[4, 2, 30], ...sample}]
+  }));
+  const archive = {...reference, site:{name:'origin', x:0, y:0, radius_m:100}, frames};
+  const svg = new SvgNode('svg');
+  const viewer = await archiveViewer(async () => ({ok:true, json:async () => archive}))
+    .open(svg, {scenario:archive.scenario, count:archive.configured_entities, mode:archive.mode});
+  return index => {
+    viewer.show(index);
+    const outline = svg.all('polygon')[0].attrs.points;
+    const {cx, cy} = svg.all('circle')[0].attrs;
+    const stem = svg.all('line').find(({attrs}) => attrs.x2 === cx && attrs.y2 === cy);
+    assert.ok(stem, 'a stem ends at the elevated point');
+    return {outline, marker:[Number(cx), Number(cy)], base:[Number(stem.attrs.x1), Number(stem.attrs.y1)]};
+  };
+}
+
+test('raising a recorded point changes its stem height and preserves the ground footprint', async () => {
+  const render = await renderSamples([{altitude_m:5}, {altitude_m:25}]);
+  const low = render(0), high = render(1);
+  assert.deepEqual(high.base, low.base);
+  assert.ok(high.marker[1] < low.marker[1]);
+  assert.equal(high.outline, low.outline);
+  const points = high.outline.trim().split(/\s+/).map(pair => pair.split(',').map(Number));
+  for (const axis of [0, 1]) {
+    const centre = points.reduce((sum, p) => sum + p[axis], 0) / points.length;
+    assert.ok(Math.abs(centre - high.base[axis]) < 1e-6, 'ground footprint centres on the stem base');
+  }
+});
+
+test('an archived estimate renders at the same point as its explicitly recorded coordinates', async () => {
+  const render = await renderSamples([{}, {fresh:'S', est:[-25, 16]}, {x:-25, y:16}]);
+  const original = render(0), estimated = render(1), explicit = render(2);
+  assert.notDeepEqual(original.marker, explicit.marker);
+  assert.deepEqual(estimated, explicit);
+});
+
+test('the archive viewer rejects unknown scenarios before requesting a recording', async () => {
+  const requests = [];
+  const viewer = archiveViewer(url => requests.push(url));
+  await assert.rejects(viewer.open(null, {scenario:'../custom', count:6, mode:'normal'}));
+  assert.deepEqual(requests, []);
+});
+
+test('the archive viewer rejects mismatched or unmarked recordings before display', async () => {
+  const scenario = reference.scenario, count = reference.configured_entities, mode = reference.mode;
+  for (const override of [{synthetic:false}, {scenario:'other'}, {frames:[]}]) {
+    const requests = [];
+    const viewer = archiveViewer(async url => {
+      requests.push(url.pathname);
+      return {ok:true, json:async () => ({...reference, ...override})};
+    });
+    await assert.rejects(viewer.open(null, {scenario, count, mode}), /archive metadata/i);
+    assert.deepEqual(requests, [`/demo/assets/archive/tracks__${scenario}__42__${count}__${mode}.json`]);
+  }
+});
+
+test('static viewers resolve recordings under the deployment prefix', async () => {
+  const requests = [];
+  const viewer = archiveViewer(async url => {
+    requests.push(url.pathname);
+    return {ok:false};
+  }, true);
+  await assert.rejects(viewer.open(null, {scenario:'operator_demo', count:3, mode:'normal'}));
+  assert.deepEqual(requests, ['/demo/api/tracks__operator_demo__42__3__normal.json']);
+});
+
+test('archive outage navigation uses the configured interval for the chosen recording', async () => {
+  for (const [mode, expected] of [
+    ['normal', []], ['radar_degraded', []], ['radar_off', [[40,55]]],
+    ['radar_off_30s_viso', [[40,70]]]
+  ]) {
+    const archive = JSON.parse(read(`site/api/tracks__operator_demo__42__6__${mode}.json`));
+    const requests = [];
+    const api = archiveViewer(async url => {
+      requests.push(url.pathname);
+      return {ok:true, json:async () => archive};
+    });
+    const viewer = await api.open(new SvgNode('svg'), {scenario:'operator_demo', count:6, mode});
+    assert.deepEqual(Array.from(viewer.radar_off, pair => Array.from(pair)), expected, mode);
+    for (const t of expected.flat()) assert.ok(viewer.frames.some(frame => frame.t === t));
+    assert.deepEqual(requests, [`/demo/assets/archive/tracks__operator_demo__42__6__${mode}.json`]);
+    viewer.dispose();
+  }
+});
+
 test('regenerating from Python reproduces the standalone JSON and offline HTML embed', () => {
   assert.equal(read('data/replay.json'), embedded + '\n');
   execFileSync('python3', ['-B', 'scripts/export_replay.py', '--check'], {cwd:root});
