@@ -132,3 +132,12 @@ test('speed, pause/resume, backwards seeks and the end use the same recording', 
     assert.deepEqual(seek(205000),{time:90,frame:run.frames.at(-1)});
   }
 });
+
+test('horizontal RMS uses only matched estimates and leaves empty samples missing', () => {
+  const frame = {truth:{a:[0,0,200], b:[1,1,50]}, tracks:{
+    first:{entity:'a', position:[3,4,0]}, second:{entity:'b', position:[1,1,0]},
+    unmatched:{entity:null, position:[90,90,90]}
+  }};
+  assert.equal(replay.horizontalError(frame), Math.sqrt(25 / 2));
+  assert.equal(replay.horizontalError({...frame, truth:{}}), null);
+});

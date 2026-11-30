@@ -33,6 +33,8 @@ view. The focused scrubber also supports the arrow, Home and End keys.
   Initial confirmations are excluded. The dropdown lists every event, including
   simultaneous reacquisitions. Selecting a tick or an option seeks to that time.
 
+The error strip plots horizontal root mean square error in metres at each recorded time. For tracks with a unique truth association, it sums squared east and north position differences, divides by the number of matched tracks, and takes the square root. Gaps indicate frames without matched tracks. Altitude is excluded.
+
 ## Reproducing the recording
 
 Run these commands from the repository root with Python 3.11+ and Node.
@@ -57,7 +59,7 @@ and compares both copies. The Node tests also compare all 451 frames to the
 project's committed operator recording. `REPLAY.stateAt(t)` selects the latest
 immutable 5 Hz snapshot at or before the requested time, clamped to the run.
 
-## What is not shown
+## Not shown
 
 | Item | Reason |
 | --- | --- |
