@@ -67,6 +67,7 @@ immutable 5 Hz snapshot at or before the requested time, clamped to the run.
 
 | Item | Reason |
 | --- | --- |
+| Per-track update age, measured/predicted readout, boundary distance, closing speed and first-ranked contact | The current track list displays status and priority. These additional readouts are absent. |
 | Vertical covariance or a 3D uncertainty volume | The filter estimates planar position and velocity. The recorded ellipse describes horizontal uncertainty only. Altitude has no estimated covariance. |
 | Radar location, range or coverage volume | The scenario's radar has no specified position, range limit or vertical field of view. The protected-site radius belongs to the site. |
 | Camera coverage wedge, cue bearings and targets | The model defines a horizontal camera sector. By agreement this offline truth comparison shows the camera position, cue timestamps and the return-to-rest command. It omits time-aligned pointing geometry alongside the true routes. The observation-only schematic has its own sector view. |
