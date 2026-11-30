@@ -9,7 +9,7 @@
 <style>
 :root{color-scheme:dark;--bg:#090f16;--panel:#101a24;--line:#273541;--ink:#eef3f4;--muted:#93a6b5;--mint:#9bd4c5;--amber:#efbd72;--red:#ff8178;--tone:var(--mint);--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 "Avenir Next", "Trebuchet MS", sans-serif; }
+body { margin: 0; background: radial-gradient(ellipse at 45% 0%,#172635 0%,transparent 65%),var(--bg); color: var(--ink); font: 14px "Avenir Next", "Trebuchet MS", sans-serif; }
 main { max-width: 1440px; margin: auto; padding: 0 clamp(16px, 4vw, 60px) 32px; }
 .masthead, .intro, .identity, .stats, .controls, .time-readout, .speed { display: flex; align-items: center; }
 .masthead { min-height: 62px; justify-content: space-between; border-bottom: 1px solid var(--line); }
@@ -273,12 +273,14 @@ function makeView(width, height) {
   return {width, height, horizon:mid-focal*se/ce, project};
 }
 
-function polygon(g, view, points, fill, stroke) {
+function polygon(g, view, points, fill, stroke, fillOpacity=1) {
   const screen = points.map(p => view.project(...p));
   if (screen.some(p => !p)) return;
   g.beginPath(); g.moveTo(screen[0].x, screen[0].y);
   for (const p of screen.slice(1)) g.lineTo(p.x,p.y);
-  g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.stroke();
+  g.closePath();
+  g.save(); g.globalAlpha *= fillOpacity; g.fillStyle = fill; g.fill(); g.restore();
+  g.strokeStyle = stroke; g.stroke();
 }
 function line(g, a, b, color) {
   if (!a || !b) return;
@@ -313,7 +315,7 @@ function paintGround(view) {
     const a=tau*i/96;
     return [site.x+site.radius_m*Math.cos(a),site.y+site.radius_m*Math.sin(a),0];
   });
-  polygon(g,view,ring,palette.amber+'14',palette.amber);
+  polygon(g,view,ring,palette.amber,palette.amber,0.08);
   g.font=plotFont;
   const center=project(site.x,site.y,0), sensor=project(...run.camera.xy,0);
   if (center) {
@@ -326,8 +328,9 @@ function paintGround(view) {
   }
 }
 
-function paintTrails(view, endIndex, key, color) {
+function paintTrails(view, endIndex, key, color, opacity) {
   const previous = new Map();
+  ctx.save(); ctx.globalAlpha *= opacity;
   ctx.strokeStyle=color; ctx.lineWidth=key==='truth' ? 1.3 : 1.7;
   ctx.setLineDash(key==='truth' ? [4,3] : []);
   ctx.beginPath();
@@ -340,21 +343,21 @@ function paintTrails(view, endIndex, key, color) {
       if (p) previous.set(id,{i,p});
     }
   }
-  ctx.stroke(); ctx.lineWidth=1; ctx.setLineDash([]);
+  ctx.stroke(); ctx.restore();
 }
 
 function paintFrame(view, frame) {
   const index=REPLAY.indexAt(frame.t);
   const project=view.project;
   for (const tr of Object.values(frame.tracks)) {
-    polygon(ctx,view,REPLAY.groundEllipse(tr),palette.mint+'1f',palette.mint);
+    polygon(ctx,view,REPLAY.groundEllipse(tr),palette.mint,palette.mint,0.12);
     const [x,y,z]=tr.position;
     ctx.setLineDash([2,3]);
     line(ctx,project(x,y,0),project(x,y,z),palette.muted);
     ctx.setLineDash([]);
   }
-  paintTrails(view,index,'truth',palette.amber+'ad');
-  paintTrails(view,index,'tracks',palette.mint+'e8');
+  paintTrails(view,index,'truth',palette.amber,0.68);
+  paintTrails(view,index,'tracks',palette.mint,0.91);
   for (const pos of Object.values(frame.truth)) {
     const p=project(...pos);
     if (!p) continue;
