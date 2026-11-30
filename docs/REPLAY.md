@@ -33,6 +33,8 @@ view. The focused scrubber also supports the arrow, Home and End keys.
   Initial confirmations are excluded. The dropdown lists every event, including
   simultaneous reacquisitions. Selecting a tick or an option seeks to that time.
 
+The comparison controls select the error strip independently of the fixed 3D recording. Both preview scenarios, all nine sensor modes, and aircraft counts 3, 6 and 10 are available. The preview uses seed 42 for every combination. Each of the 54 local scripts contains one aggregate series, computed from the committed preview API snapshots and the matching synthetic trajectory. The vertical scale stays fixed across selections.
+
 The error strip plots horizontal root mean square error in metres at each recorded time. For tracks with a unique truth association, it sums squared east and north position differences, divides by the number of matched tracks, and takes the square root. Gaps indicate frames without matched tracks. Altitude is excluded.
 
 ## Reproducing the recording
@@ -58,6 +60,8 @@ JSON in the page for direct local opening. The check regenerates the recording
 and compares both copies. The Node tests also compare all 451 frames to the
 project's committed operator recording. `REPLAY.stateAt(t)` selects the latest
 immutable 5 Hz snapshot at or before the requested time, clamped to the run.
+
+<a id="what-is-not-shown"></a>
 
 ## Not shown
 

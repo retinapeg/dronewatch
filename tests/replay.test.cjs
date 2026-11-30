@@ -141,3 +141,32 @@ test('horizontal RMS uses only matched estimates and leaves empty samples missin
   assert.equal(replay.horizontalError(frame), Math.sqrt(25 / 2));
   assert.equal(replay.horizontalError({...frame, truth:{}}), null);
 });
+
+test('offline comparison files cover every preview selection on one error scale', () => {
+  const catalog = vm.runInNewContext(read('data/replay-errors/catalog.js') + '\nerrorCatalog');
+  const preview = read('preview.html');
+  const scenarios = preview.match(/<select id="scenario"[^>]*>(.*?)<\/select>/s)[1];
+  assert.deepEqual(Array.from(catalog.modes, m => [m.id, m.label]),
+    reference.modes.map(m => [m.id, m.label]));
+  for (const [, scenario] of scenarios.matchAll(/value="([^"]+)"/g)) {
+    for (const [, count] of preview.matchAll(/data-n="(\d+)"/g)) {
+      for (const mode of catalog.modes) {
+        const key = ['tracks', scenario, reference.seed, count, mode.id].join('__');
+        let series;
+        vm.runInNewContext(read('data/replay-errors/' + key + '.js'), {
+          showReplayErrors([id, values]) { assert.equal(id, key); series = values; }
+        });
+        assert.equal(series.length, run.frames.length);
+        assert.ok(series.some(Number.isFinite));
+        assert.ok(series.every(v => v === null || Number.isFinite(v) && v >= 0 && v <= catalog.peak));
+        if (scenario === run.scenario && Number(count) === run.configured_entities && mode.id === run.mode) {
+          run.frames.forEach((frame, i) => {
+            const rms = replay.horizontalError(frame);
+            if (rms === null) assert.equal(series[i], null);
+            else assert.ok(Math.abs(series[i] - rms) <= 0.000501);
+          });
+        }
+      }
+    }
+  }
+});

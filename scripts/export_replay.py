@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import math
 from collections import defaultdict
 from dataclasses import replace
 import json
@@ -89,10 +91,61 @@ def recording():
                 frames=frames)
 
 
+def error_series(run, spec):
+    faults = FaultSpec.parse(spec['faults'])
+    if faults.backup == 'viso':
+        cues = run['sensors'][0]['cues']
+        faults = replace(faults, viso_cues=tuple((c['t'], c['centre_deg']) for c in cues))
+    scenario = generate_scenario(run['scenario'], count=run['configured_entities'],
+                                 seed=run['seed'], duration_s=run['duration_s'], faults=faults)
+    links = evaluation_links(scenario, spec['admit'])
+    entities = {e.entity_id: e for e in scenario.ground_truth.entities}
+    result = []
+    for frame in run['frames']:
+        t = frame['t']
+        errors = []
+        for track in frame['tracks']:
+            entity = entities.get(links.get(tuple(track['meas'] or ())))
+            if entity is None or t < entity.spawn_time or (entity.end_time is not None and t > entity.end_time):
+                continue
+            truth = entity.state_at(t)
+            x, y = track.get('est', [track['x'], track['y']])
+            errors.append((x - truth.x)**2 + (y - truth.y)**2)
+        result.append(round(math.sqrt(sum(errors) / len(errors)), 3) if errors else None)
+    return result
+
+
+def export_comparisons(check):
+    # Read the literal API configuration without requiring FastAPI for offline export.
+    tree = ast.parse((ROOT / 'dronewatch/api/preview.py').read_text())
+    modes = next(ast.literal_eval(node.value) for node in tree.body
+                 if isinstance(node, ast.AnnAssign) and node.target.id == 'SENSOR_LOSS_MODES')
+    folder = ROOT / 'data' / 'replay-errors'
+    if not check:
+        folder.mkdir(exist_ok=True)
+    def write(name, content):
+        path = folder / name
+        if check:
+            if not path.exists() or path.read_text() != content:
+                raise SystemExit(f'Comparison differs: {path}')
+        else:
+            path.write_text(content)
+    peak = 1
+    for path in sorted((ROOT / 'site/api').glob('tracks__*.json')):
+        run = json.loads(path.read_text())
+        series = error_series(run, modes[run['mode']])
+        peak = max(peak, max((v for v in series if v is not None), default=0))
+        write(path.stem + '.js', 'showReplayErrors(' + json.dumps([path.stem, series],
+              separators=(',', ':')) + ');\n')
+    catalog = dict(modes=[dict(id=k, label=v['label']) for k, v in modes.items()], peak=math.ceil(peak))
+    write('catalog.js', 'const errorCatalog = ' + json.dumps(catalog) + ';\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='verify both committed copies')
     args = parser.parse_args()
+    export_comparisons(args.check)
     data = json.dumps(recording(), separators=(',', ':'), allow_nan=False).replace('<', r'\u003c')
     page = ROOT / 'replay.html'
     asset = ROOT / 'data' / 'replay.json'
