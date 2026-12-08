@@ -556,6 +556,9 @@ Two things in that tree are less finished than their names suggest:
   used as Viso input.
 - [docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md): what the hosted static demo is
   made of, how it is built and published, and how it is checked.
+- [docs/AUDIT_2026-12.md](docs/AUDIT_2026-12.md): an outside audit's five
+  findings re-checked against the code in December 2026, with sizes and a
+  ranking. Nothing from it is implemented.
 - [data/synthetic/README.md](data/synthetic/README.md): synthetic dataset
   contract and generator architecture.
 - [docs/V0.2_ARCHITECTURE.md](docs/V0.2_ARCHITECTURE.md): proposed V0.2
