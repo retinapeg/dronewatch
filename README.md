@@ -92,7 +92,7 @@ in the external Viso Now service, whose results are kept as evidence only.
 - **Live demo, nothing to start:** <https://retinapeg.github.io/dronewatch/> — the operator view replaying the
   tracker's recorded output for every scenario, contact count and sensor mode (seed 42), including the
   Monte Carlo containment cloud for each lost contact. Static, so it never sleeps; camera clips and Viso Now
-  results need the server (see [`site/README.md`](site/README.md)). The camera network plays by itself at
+  results need the server (see [docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md)). The camera network plays by itself at
   <https://retinapeg.github.io/dronewatch/?demo=cameras>.
 - **Render (free tier):** Render -> *New* -> *Blueprint* -> pick this repo. `render.yaml` and the
   `Dockerfile` do the rest. The free tier sleeps after 15 minutes idle; the first load after that
@@ -476,6 +476,11 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
 the Python tests, all `tests/*.test.cjs` files, the compile check and a
 `pip-audit` dependency audit.
 
+The tests that read the hosted demo's recorded replays and path clouds are
+reported as skipped, because `site/` is built rather than committed. The Pages
+workflow runs them on the site it builds before each deploy;
+[docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md) says how to run them locally.
+
 ## Internet exposure
 
 External data is accepted only at `/v2/webhook/viso`, and only with the configured
@@ -497,6 +502,8 @@ deployment, keep the secret set and expose only that route to Viso.
   held-out results (raw data in `camera_network.json`).
 - [docs/SYNTHETIC_CAMERA.md](docs/SYNTHETIC_CAMERA.md): synthetic camera clips
   used as Viso input.
+- [docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md): what the hosted static demo is
+  made of, how it is built and published, and how it is checked.
 - [data/synthetic/README.md](data/synthetic/README.md): synthetic dataset
   contract and generator architecture.
 - [docs/V0.2_ARCHITECTURE.md](docs/V0.2_ARCHITECTURE.md): proposed V0.2

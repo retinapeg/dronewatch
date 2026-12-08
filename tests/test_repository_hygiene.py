@@ -33,6 +33,9 @@ GENERATED_PATHS = (
     "data/synthetic/observations.jsonl",
     "data/synthetic/ground_truth.json",
     "data/synthetic/runs/scenario/metadata.json",
+    "site/index.html",
+    "site/assets/drone-types.png",
+    "site/api/paths/operator_demo__42__6__radar_off__DW-001__20.json",
 )
 EVIDENCE_PATHS = (
     "tests/fixtures/viso/synthetic.json",
@@ -93,6 +96,8 @@ def artifact_reason(filename):
         return "generated bulk data"
     if path.parent == PurePosixPath("data/synthetic") and path.suffix in {".json", ".jsonl"}:
         return "generated synthetic data"
+    if filename.startswith("site/"):
+        return "hosted demo, built by the Pages workflow"
     return None
 
 

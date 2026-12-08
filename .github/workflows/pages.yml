@@ -1,11 +1,15 @@
-# Publish site/ (the static operator-view demo) to GitHub Pages on every push to main.
-# Re-run after Pages source was switched to GitHub Actions (4 Nov 2026).
+# Build the static operator-view demo and publish it to GitHub Pages.
+#
+# site/ is not committed. Every push to main builds it here from preview.html
+# and the tracker, runs the site tests on the folder it has built, and only then
+# publishes that folder. A site that fails the tests is not published; the one
+# already live stays. See docs/HOSTED_DEMO.md. tests/test_pages_workflow.py pins
+# the order of the steps below.
 # One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
 name: pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,10 +25,48 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Build the pages, with the picture and .nojekyll
+        run: python scripts/build_site_pages.py
+
+      - name: Record the replays
+        run: python scripts/build_site.py
+
+      - name: Record the path clouds
+        run: python scripts/build_site_paths.py
+
+      - name: Check the built site
+        env:
+          DRONEWATCH_SITE_DIR: site
+        run: |
+          python -m pytest -q tests/test_site_pages.py
+          node --test tests/site.test.cjs
+          echo "site/ holds $(find site -type f | wc -l) files"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the built site
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deployment
+
+      - name: Publish it
+        id: deployment
         uses: actions/deploy-pages@v4

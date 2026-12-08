@@ -28,6 +28,10 @@ data/synthetic/runs/
 .viso-demo-secret
 data/viso_synthetic/
 
+# The hosted demo. Built by scripts/build_site*.py and published by
+# .github/workflows/pages.yml, so it is not committed (docs/HOSTED_DEMO.md).
+/site/
+
 # Local working notes (not project source)
 /CLAUDE.md
 /AGENTS.md
