@@ -220,7 +220,8 @@ Exit gate:
 
 ## V0.6 — frontend integration and defence-demo polish
 
-Only after the upstream contracts pass their gates:
+Only after the upstream contracts pass their gates (an order set under the
+frontend freeze, which ended on 23 November 2026):
 
 - Display visual-only, track-only, and fused state separately.
 - Make source modality, provenance, uncertainty, and age immediately visible.

@@ -24,7 +24,8 @@ def replay_name(name: str, count: int, mode: str) -> str:
 
 
 def status_files() -> dict[str, dict]:
-    """What the server reports with no Viso Now connection and no camera clips."""
+    """Stand-ins for the server's two status replies with no Viso Now connection and no camera clips:
+    the same wording for the state, cut down to what the page reads, and marked static_demo."""
     return {
         # Same wording the server reports with no secret set, so the page shows "VISO · OFFLINE" rather than a raw state name.
         "viso_status.json": {"state": p.VisoStatus.NOT_CONFIGURED, "configured": False, "header_name": None, "static_demo": True},

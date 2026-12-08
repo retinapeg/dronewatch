@@ -521,9 +521,10 @@ Dockerfile, render.yaml   container image and Render blueprint for a hosted serv
 
 Not committed: `site/`, the hosted demo, which the Pages workflow builds
 ([docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md)); `.venv/`; `.env.local`, where
-`./run` keeps the webhook secret; and what a running server writes, which is
-`dronewatch.db` (the `incidents` table) and `data/generated/` (camera evidence
-and clips).
+`./run` keeps the webhook secret; what a running server writes, which is
+`dronewatch.db` (the `incidents` table) and, by default,
+`data/generated/camera-evidence.sqlite3`; and the camera clips that
+`scripts/link_camera_clip.py` copies into `data/generated/camera-media/`.
 
 Two things in that tree are less finished than their names suggest:
 
@@ -534,8 +535,9 @@ Two things in that tree are less finished than their names suggest:
 - **The `incidents` table.** It is the store left from V0.1. `main.py` creates
   it at start-up and the webhook adds a row for each recognised Viso Now
   delivery. Nothing in the server has read it back since the V0.1 dashboard
-  was removed on 23 November 2026; the tests read it to prove that replays and
-  rejected deliveries never write to it.
+  was removed on 23 November 2026. The tests read it to check that a
+  recognised delivery adds exactly one row, and that replays and quarantined
+  or undecodable deliveries add none.
 
 ## Documentation
 

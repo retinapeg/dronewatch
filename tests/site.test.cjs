@@ -20,7 +20,8 @@ const NEEDS_BUILT_SITE = BUILT ? false : 'needs a built site: build it and set D
 function buildPages() {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dronewatch-site-'));
   process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));
-  // The pages script needs only the standard library, so any Python 3 will do. No Python is a failure, not a skip.
+  // The pages script needs only the standard library, so any Python 3.9 or later will do (set PYTHON to
+  // name another one). No Python is a failure, not a skip.
   execFileSync(process.env.PYTHON || 'python3', [path.join(ROOT, 'scripts', 'build_site_pages.py'), '--out', out], { stdio: 'pipe' });
   return out;
 }

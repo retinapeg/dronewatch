@@ -62,6 +62,8 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      # v3 on purpose: from v4 this action leaves dotfiles such as .nojekyll out
+      # of the artifact unless it is given include-hidden-files: true.
       - name: Upload the built site
         uses: actions/upload-pages-artifact@v3
         with:
