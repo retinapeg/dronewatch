@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import re
+import statistics
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -41,7 +42,7 @@ from ..synthetic.generator import (
     pipeline_input,
     FaultSpec,
 )
-from ..synthetic.scenarios import SCENARIO_NAMES
+from ..synthetic.scenarios import FIBRE_SCENARIO, SCENARIO_NAMES
 from ..tracks.frames import build_timeline
 from ..tracks import uncertainty as _unc
 import math as _math
@@ -57,7 +58,17 @@ MAX_OBSERVATIONS = 20000
 
 #: Scenarios surfaced in the preview, in the order the UI shows them.
 #: The operator demo is bounded to a legible size.
-OPERATOR_SCENARIOS = ("operator_demo", "operator_demo_signal_loss")
+OPERATOR_SCENARIOS = ("operator_demo", "operator_demo_signal_loss", FIBRE_SCENARIO)
+#: The scripted scenario fixes everything an operator could otherwise choose,
+#: so it replays identically: the seed, the duration and the sources the
+#: tracker may use (same keys as a SENSOR_LOSS_MODES entry). `count` and `mode`
+#: are ignored for it. The seed is chosen, not arbitrary: the camera reports at
+#: 1 Hz with 0.85 detection, and on about half of all seeds it misses two scans
+#: in a row, which shows the track as coasting in the middle of the story.
+FIBRE_SCRIPT: Dict[str, Any] = {
+    "label": "Fibre-optic drone: cameras first, radar later", "faults": "",
+    "admit": ["viso-eo", "radar-north"], "seed": 28, "duration_s": 75.0,
+}
 OPERATOR_DEMO_DURATION_S = 90.0
 MIN_CONTACTS, MAX_CONTACTS = 3, 10
 CONTACT_CHOICES = (3, 6, 10)
@@ -535,6 +546,30 @@ SENSOR_LOSS_MODES: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _first_detections(frames: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """When each source first contributed to a displayed track, in time order.
+
+    Read back from the finished timeline, so it is the tracker's own picture
+    and nothing the frames do not already say. Each entry also carries the
+    median 95% radius from that moment until the next source joined (or the
+    run ended): how well the position was known with the sources so far.
+    Meant for a single-contact scenario; it does not separate tracks.
+    """
+    first: Dict[str, Dict[str, Any]] = {}
+    for frame in frames:
+        for track in frame["tracks"]:
+            for source_id in track["src"]:
+                first.setdefault(source_id, {"source": source_id, "t": frame["t"], "x": track["x"],
+                                             "y": track["y"], "range_m": track["range_m"]})
+    ordered = sorted(first.values(), key=lambda entry: entry["t"])
+    for entry, following in zip(ordered, ordered[1:] + [None]):
+        until = following["t"] if following else _math.inf
+        entry["r95_m"] = round(statistics.median(
+            track["r95"] for frame in frames if entry["t"] <= frame["t"] < until
+            for track in frame["tracks"]))
+    return ordered
+
+
 @router.get("/api/preview/tracks")
 def get_tracks(
     name: str = Query("operator_demo"),
@@ -555,6 +590,9 @@ def get_tracks(
             detail=f"unknown operator scenario {name!r}; known: {list(OPERATOR_SCENARIOS)}",
         )
 
+    scripted = FIBRE_SCRIPT if name == FIBRE_SCENARIO else None
+    if scripted:
+        seed, count, duration_s, mode = scripted["seed"], 1, scripted["duration_s"], "normal"
     if mode not in SENSOR_LOSS_MODES:
         raise HTTPException(status_code=404, detail=f"unknown mode {mode!r}; known: {list(SENSOR_LOSS_MODES)}")
     key = (name, seed, count, duration_s, mode)
@@ -562,7 +600,7 @@ def get_tracks(
         _TRACK_CACHE.move_to_end(key)
         return _TRACK_CACHE[key]
 
-    spec = SENSOR_LOSS_MODES[mode]
+    spec = scripted or SENSOR_LOSS_MODES[mode]
     faults = FaultSpec.parse(spec["faults"])
     from ..tracks.tracker import TrackerConfig
     config = TrackerConfig(drop_after_s=spec["retain_s"]) if spec.get("retain_s") else None
@@ -605,7 +643,7 @@ def get_tracks(
         "sensors": ([{"id": "viso-eo", "kind": "eo-camera", "x": _gen.VISO_SENSOR_LOCATION[0],
                       "y": _gen.VISO_SENSOR_LOCATION[1], "fov_centre_deg": _gen.VISO_FOV_CENTRE_DEG,
                       "fov_half_deg": _gen.VISO_FOV_HALF_DEG, "max_range_m": _gen.VISO_MAX_RANGE_M,
-                      "pan_tilt": True, "slew_deg_s": 40.0,
+                      "pan_tilt": faults.backup == "viso", "slew_deg_s": 40.0,
                       # The cue schedule the tracker produced: what the camera was
                       # pointed at, when, and why.
                       "cues": cues}]
@@ -613,6 +651,13 @@ def get_tracks(
         "faults": faults.label(),
         "modes": [{"id": k, "label": v["label"]} for k, v in SENSOR_LOSS_MODES.items()],
     })
+    if scripted:
+        # What the scenario exists to show: the radar's detection limit for
+        # this contact, drawn on the map, and who held the track first.
+        timeline["sensors"].append({"id": "radar-north", "kind": "radar",
+                                    "x": timeline["site"]["x"], "y": timeline["site"]["y"],
+                                    "max_range_m": _gen.FIBRE_RADAR_CUTOFF_M})
+        timeline["first_detection"] = _first_detections(timeline["frames"])
     _TRACK_CACHE[key] = timeline
     while len(_TRACK_CACHE) > MAX_CACHED_SCENARIOS:
         _TRACK_CACHE.popitem(last=False)

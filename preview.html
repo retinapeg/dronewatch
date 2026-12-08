@@ -28,6 +28,7 @@ select{font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid 
 .seg button{padding:5px 12px;font:600 13px var(--mono);color:var(--ink-dim);border-right:1px solid var(--line-2)}
 .seg button:last-child{border-right:0}
 .seg button[aria-pressed="true"]{background:#1a2a3a;color:#fff}
+.seg button:disabled,select:disabled{opacity:.4;cursor:default}
 .spacer{flex:1}
 .viso{display:flex;align-items:center;gap:7px;font:600 11px var(--mono);letter-spacing:.08em;color:var(--ink-dim);padding:6px 9px;border:1px solid var(--line-2);border-radius:3px}
 .viso .dot{width:8px;height:8px;border-radius:50%;background:#48545f}
@@ -61,6 +62,9 @@ select{font:inherit;color:var(--ink);background:var(--panel-2);border:1px solid 
 .mode[hidden]{display:none}
 .summary .src{margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;letter-spacing:.06em}
 .summary .src .ok{color:#4ad27a}.summary .src .bad{color:var(--high)}.summary .src .unk{color:var(--ink-faint)}.summary .src .deg{color:var(--watch)}
+.summary .story{margin-top:7px;padding-top:6px;border-top:1px solid var(--line);color:var(--ink)}
+.summary .story .h{margin-top:8px}
+.summary .story .n{font-size:26px;white-space:nowrap}
 .row .fr{font:600 10px var(--mono);letter-spacing:.06em;color:var(--ink-faint);margin-left:6px}
 .row .fr.p{color:var(--watch)}.row .fr.s{color:var(--high)}
 .fact-wide{grid-column:1 / -1}
@@ -164,6 +168,7 @@ details .kv{font:11.5px/1.6 var(--mono);color:var(--ink-dim);white-space:pre-wra
     <select id="scenario" aria-label="Scenario">
       <option value="operator_demo">Incoming group</option>
       <option value="operator_demo_signal_loss">Incoming group + contact loss</option>
+      <option value="fibre_camera_first">Fibre-optic drone: cameras first</option>
     </select>
     <div class="seg" id="count-seg" role="group" aria-label="Contact count">
       <button data-n="3">3</button><button data-n="6" aria-pressed="true">6</button><button data-n="10">10</button>
@@ -420,8 +425,19 @@ const OP=(()=>{
     };
   }
 
+  // The scripted "who saw it first" readout. `first` is the server's list of
+  // first detections in time order. Until the second source joins, the lead is
+  // still growing with replay time; after that it is fixed. Metres are the
+  // difference in range to the site: how much closer the contact had come.
+  function detectionLead(first,t,rangeNow){
+    const [a,b]=first||[];
+    if(!a||t<a.t) return null;
+    const done=!!b&&t>=b.t;
+    return {done, seconds:(done?b.t:t)-a.t, metres:a.range_m-(done?b.range_m:rangeNow)};
+  }
+
   return {project,fitCamera,scenarioEnvelope,operatorCamera,focusCamera,stepCamera,zoomAt,niceScale,
-          sortTracks,resolveSelection,declutter,placeLabels,priorityClass,closingSpeed,createPlayback,
+          sortTracks,resolveSelection,declutter,placeLabels,priorityClass,closingSpeed,createPlayback,detectionLead,
           PRIORITY_RANK,MIN_SCALE,MAX_SCALE,SITE_ANCHOR};
 })();
 if(typeof module!=='undefined') module.exports=OP;
@@ -433,6 +449,8 @@ if(typeof module!=='undefined') module.exports=OP;
   const NS='http://www.w3.org/2000/svg';
   const COLOR={'HIGH PRIORITY':'#ff5d5d','WATCH':'#f2b53a','LOW PRIORITY':'#49c9d9'};
   const SHORT={'HIGH PRIORITY':'HIGH','WATCH':'WATCH','LOW PRIORITY':'LOW'};
+  // Name and colour of each sensor in the scripted first-detection readout.
+  const SENSOR={'viso-eo':['CAMERAS','#49c9d9'],'radar-north':['RADAR','#b79cff']};
 
   const state={
     data:null, playback:OP.createPlayback([]), site:{x:0,y:0,radius_m:600},
@@ -462,6 +480,12 @@ if(typeof module!=='undefined') module.exports=OP;
       for(const m of data.modes){const o=document.createElement('option');o.value=m.id;o.textContent=m.label;sel.append(o)}
       sel.value=data.mode||state.lossMode;
     }
+    // A scripted scenario fixes the contact count and the sensor mode and has
+    // no Viso footage, so those controls are parked rather than left doing nothing.
+    const scripted=!!data.first_detection;
+    $('mode').disabled=scripted;
+    for(const b of document.querySelectorAll('#count-seg button')) b.disabled=scripted;
+    if(scripted) $('viso-evidence').open=false;
     resizeViewport();
     state.mode='operator'; state.target=null;
     state.camera=OP.operatorCamera(firstPopulatedFrame().tracks,state.site,state.viewport)||state.camera;
@@ -590,6 +614,15 @@ if(typeof module!=='undefined') module.exports=OP;
     // WHICH lost contacts the camera can help with and which it cannot.
     const frameNow=state.playback.frame(); const tNow=frameNow?frameNow.t:0;
     for(const cam of (state.data&&state.data.sensors)||[]){
+      if(cam.kind==='radar'){
+        // The radar's detection limit for this scenario's contact: it keeps
+        // scanning, but sees nothing outside the ring.
+        const c=P.toScreen(cam.x,cam.y), R=cam.max_range_m*sc, col=SENSOR[cam.id][1];
+        stage.append(svg('circle',{cx:c.px,cy:c.py,r:R,fill:'none',stroke:col,'stroke-opacity':0.8,'stroke-width':1.3,'stroke-dasharray':'2 5'}));
+        const lb=svg('text',{x:c.px-R*0.707-8,y:c.py-R*0.707-4,'text-anchor':'end',fill:col,'font-size':10.5,'font-family':'var(--mono)','letter-spacing':'.1em'});
+        lb.textContent=`RADAR CUTOFF · ${cam.max_range_m} m`; stage.append(lb);
+        continue;
+      }
       if(cam.kind!=='eo-camera') continue;
       // Pan-tilt: the sector points wherever the tracker cued it at this time.
       let centre=cam.fov_centre_deg, cue=null;
@@ -610,6 +643,20 @@ if(typeof module!=='undefined') module.exports=OP;
       const ang=centre*Math.PI/180, L=cam.max_range_m*sc;
       g.append(svg('line',{x1:c.px,y1:c.py,x2:c.px+L*Math.cos(ang),y2:c.py-L*Math.sin(ang),stroke:'#49c9d9','stroke-opacity':0.5,'stroke-width':1}));
       stage.append(g);
+    }
+
+    // Scripted scenario: where each sensor first held the track, and the
+    // stretch before the second one joined, which only the first one saw.
+    const firsts=((state.data&&state.data.first_detection)||[]).filter(e=>e.t<=tNow);
+    if(firsts.length){
+      const a=P.toScreen(firsts[0].x,firsts[0].y), to=firsts[1]||tracks[0];
+      if(to){const b=P.toScreen(to.x,to.y);stage.append(svg('line',{x1:a.px,y1:a.py,x2:b.px,y2:b.py,stroke:SENSOR[firsts[0].source][1],'stroke-opacity':0.45,'stroke-width':3,'stroke-linecap':'round'}));}
+      for(const e of firsts){
+        const q=P.toScreen(e.x,e.y), [name,col]=SENSOR[e.source];
+        stage.append(svg('circle',{cx:q.px,cy:q.py,r:6,fill:'#0b1016',stroke:col,'stroke-width':2}));
+        const lb=svg('text',{x:q.px-13,y:q.py+4,'text-anchor':'end',fill:col,'font-size':12,'font-weight':700,'font-family':'var(--mono)','letter-spacing':'.06em'});
+        lb.textContent=`${name} FIRST · T+${e.t.toFixed(1)} s`; stage.append(lb);
+      }
     }
 
     // trails, vectors, symbols
@@ -753,12 +800,23 @@ if(typeof module!=='undefined') module.exports=OP;
     const srcHtml=Object.keys(srcs).length?`<div class="src">${Object.entries(srcs).map(([id,s])=>`<div class="row"><span>${short(id)}</span><span class="${cls(s)}">${s}</span></div>`).join('')}</div>`:'';
     const lost=tracks.filter(t=>t.fresh&&t.fresh!=='U').length;
     const cam=((state.data&&state.data.sensors)||[]).find(s=>s.kind==='eo-camera');
-    const camLine=cam?`<div class="row" style="margin-top:4px"><span style="color:#49c9d9">CAMERA</span><span style="color:#49c9d9">${cam._cue&&cam._cue.target?'→ '+cam._cue.target:'rest'}</span></div>`:'';
-    $('summary').innerHTML=`<div class="h">INCOMING GROUP</div><div class="n">${tracks.length} TRACK${tracks.length===1?'':'S'}</div>
+    const camLine=cam?`<div class="row" style="margin-top:4px"><span style="color:#49c9d9">CAMERA</span><span style="color:#49c9d9">${cam._cue&&cam._cue.target?'→ '+cam._cue.target:cam.pan_tilt?'rest':'fixed'}</span></div>`:'';
+    // Scripted scenario: who held the track first, and by how much.
+    const first=state.data&&state.data.first_detection;
+    let story='';
+    if(first){
+      const [a,b]=first, lead=OP.detectionLead(first,f?f.t:0,tracks[0]?tracks[0].range_m:a.range_m);
+      const line=(e,shown)=>`<div class="row"><span style="color:${SENSOR[e.source][1]}">${SENSOR[e.source][0]}</span><span>${shown?`T+${e.t.toFixed(1)} s · ${fmtRange(e.range_m)}`:'nothing yet'}</span></div>`;
+      story=`<div class="story">${line(a,lead)}${b?line(b,lead&&lead.done):''}
+        <div class="h">${SENSOR[a.source][0]} LEAD${lead&&!lead.done?' · COUNTING':''}</div>
+        <div class="n">${lead?`${lead.seconds.toFixed(1)} s · ${Math.round(lead.metres)} m`:'—'}</div>
+        <div class="row"><span>UNCERTAINTY R95</span><span>${lead?`±${a.r95_m} m`+(lead.done?` → ±${b.r95_m} m`:''):'—'}</span></div></div>`;
+    }
+    $('summary').innerHTML=`<div class="h">${first?$('scenario').selectedOptions[0].textContent.toUpperCase():'INCOMING GROUP'}</div><div class="n">${tracks.length} TRACK${tracks.length===1?'':'S'}</div>
       <div class="row"><span><i class="k" style="background:var(--high)"></i>HIGH</span><span>${n.h}</span></div>
       <div class="row"><span><i class="k" style="background:var(--watch)"></i>WATCH</span><span>${n.w}</span></div>
       <div class="row"><span><i class="k" style="background:var(--low)"></i>LOW</span><span>${n.l}</span></div>
-      ${lost?`<div class="row" style="margin-top:4px"><span class="lost">TRACK LOST</span><span class="lost">${lost}</span></div>`:''}${camLine}${srcHtml}`;
+      ${lost?`<div class="row" style="margin-top:4px"><span class="lost">TRACK LOST</span><span class="lost">${lost}</span></div>`:''}${camLine}${srcHtml}${story}`;
   }
 
   function renderRows(){
@@ -1009,6 +1067,8 @@ ${v.configured?'':'\nSet the shared secret to enable deliveries. Until then this
     loadReferenceArt();
     const eventDemo=new URLSearchParams(location.search).get('demo')==='viso';
     if(eventDemo){state.lossMode='radar_off_30s_viso';$('speed').value='2';$('viso-evidence').open=true;}
+    const wanted=new URLSearchParams(location.search).get('scenario');
+    if([...$('scenario').options].some(o=>o.value===wanted)){state.scenario=wanted;$('scenario').value=wanted;}
     bind(); requestAnimationFrame(tick); refreshViso(); setInterval(refreshViso,8000);
     await load();
     if(eventDemo&&state.data){const i=state.data.frames.findIndex(frame=>frame.t>=35);if(i>=0)state.playback.seek(i);render();start();}

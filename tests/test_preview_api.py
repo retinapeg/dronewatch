@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -111,7 +112,7 @@ FORBIDDEN = ("true_class", "true_control_mode", "control_mode", "entity_id",
 
 @pytest.mark.parametrize("scenario", [
     "mixed_threat_decoy", "sensor_disagreement", "sensor_dropout",
-    "delayed_out_of_order", "single_threat", "small_swarm",
+    "delayed_out_of_order", "single_threat", "small_swarm", "fibre_camera_first",
 ])
 def test_no_preview_response_contains_ground_truth(app_client, scenario):
     client, _, _ = app_client
@@ -606,3 +607,86 @@ def test_simulation_playback_never_marks_viso_connected(secured_client):
     status = client.get("/api/preview/viso/status").json()
     assert status["state"] == "WAITING FOR DELIVERY"
     assert status["delivery_count"] == 0
+
+
+# --- scripted demo: cameras first, radar later --------------------------------
+
+FIBRE_URL = "/api/preview/tracks?name=fibre_camera_first"
+
+
+def test_fibre_demo_shows_the_cameras_first_and_the_radar_later(app_client):
+    client, _, _ = app_client
+    body = client.get(FIBRE_URL).json()
+    assert 60 <= body["duration_s"] <= 90
+    camera, radar = body["first_detection"]
+    assert (camera["source"], radar["source"]) == ("viso-eo", "radar-north")
+    # The gap the scenario exists to show: tens of seconds, most of a kilometre.
+    assert radar["t"] - camera["t"] > 30
+    assert camera["range_m"] - radar["range_m"] > 800
+    # The radar reports nothing from outside its cutoff, and the ring the map
+    # draws is that same cutoff.
+    cutoff = next(s for s in body["sensors"] if s["kind"] == "radar")["max_range_m"]
+    assert radar["range_m"] <= cutoff < camera["range_m"]
+    # "Confidence rises" is the tracker's own 95% radius shrinking, not a score.
+    assert radar["r95_m"] < 0.6 * camera["r95_m"]
+
+
+def test_fibre_demo_is_one_clean_track_from_first_sight_to_the_end(app_client):
+    """Nothing may distract from the story: one identity, never coasting, and
+    the radar joins the cameras' track instead of starting its own."""
+    client, _, _ = app_client
+    body = client.get(FIBRE_URL).json()
+    assert body["configured_entities"] == 1
+    assert body["tracks_spawned"] == body["tracks_confirmed"] == 1
+    camera, radar = body["first_detection"]
+    shown = [frame for frame in body["frames"] if frame["t"] >= camera["t"]]
+    assert all(not frame["tracks"] for frame in body["frames"] if frame["t"] < camera["t"])
+    assert all(len(frame["tracks"]) == 1 for frame in shown)
+    assert {frame["tracks"][0]["id"] for frame in shown} == {"DW-001"}
+    assert {frame["tracks"][0]["fresh"] for frame in shown} == {"U"}
+    # Both sensors hold the track together at the moment the radar joins.
+    joined = next(frame for frame in shown if frame["t"] == radar["t"])["tracks"][0]
+    assert joined["src"]["viso-eo"] <= 2.5
+    # The site cameras are fixed; the cue planner is not involved.
+    cameras = next(s for s in body["sensors"] if s["kind"] == "eo-camera")
+    assert cameras["pan_tilt"] is False and cameras["cues"] == []
+
+
+def test_fibre_demo_replays_exactly_whatever_the_operator_had_selected(app_client):
+    client, _, preview_module = app_client
+    first = client.get(FIBRE_URL).text
+    preview_module._TRACK_CACHE.clear()
+    # Seed, contact count, duration and sensor mode are all fixed by the script.
+    second = client.get(FIBRE_URL + "&seed=7&count=10&duration_s=30&mode=radar_off").text
+    assert first == second
+
+
+def test_fibre_demo_response_contains_no_ground_truth(app_client):
+    client, _, _ = app_client
+    raw = client.get(FIBRE_URL).text.lower()
+    for token in OPERATOR_FORBIDDEN:
+        assert token not in raw, f"{token} leaked into the scripted track response"
+    # The contact is a threat only in the answer key; the track carries no class.
+    assert "threat" not in raw and "incursion" not in raw
+
+
+def test_the_modes_of_the_existing_scenarios_are_unchanged_by_the_script(app_client):
+    """The cued camera of the Viso mode still pans; only the scripted one is fixed."""
+    client, _, _ = app_client
+    body = client.get(
+        "/api/preview/tracks?name=operator_demo&seed=42&count=3&mode=radar_off_30s_viso"
+    ).json()
+    assert "first_detection" not in body
+    assert [s["kind"] for s in body["sensors"]] == ["eo-camera"]
+    assert body["sensors"][0]["pan_tilt"] is True and body["sensors"][0]["cues"]
+
+
+def test_demo_script_is_executable_and_opens_the_scripted_scenario():
+    script = REPO_ROOT / "demo.sh"
+    assert os.access(script, os.X_OK), "demo.sh must be runnable as ./demo.sh"
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    text = script.read_text(encoding="utf-8")
+    assert 'SCENARIO="fibre_camera_first"' in text
+    assert "/preview?scenario=$SCENARIO" in text
+    page = (REPO_ROOT / "preview.html").read_text(encoding="utf-8")
+    assert '<option value="fibre_camera_first">' in page

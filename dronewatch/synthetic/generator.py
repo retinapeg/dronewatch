@@ -24,7 +24,7 @@ from .groundtruth import (
     ScenarioResult,
 )
 from .rng import stream
-from .scenarios import ENTITY_BUILDERS, generate_incoming_group, generate_swarm
+from .scenarios import ENTITY_BUILDERS, FIBRE_SCENARIO, generate_incoming_group, generate_swarm
 from .sensors import (Counter, SensorModel, SensorScan, default_sensor_suite, observe_entity,
                       scan_records, spurious_observations)
 
@@ -130,6 +130,10 @@ VISO_FOV_CENTRE_DEG = 90.0          # looks north, up the approach
 VISO_FOV_HALF_DEG = 32.0
 VISO_MAX_RANGE_M = 1500.0
 BACKUP_POSITION_SENSOR_ID = "eo-south"
+#: The "radar cutoff" of the scripted fibre-optic scenario: the radar keeps
+#: scanning but cannot detect that contact farther than this from the site.
+#: An invented number, like every other sensor characteristic here.
+FIBRE_RADAR_CUTOFF_M = 1000.0
 
 
 def _tuned_sensors(scenario_name: str, duration: float,
@@ -140,13 +144,16 @@ def _tuned_sensors(scenario_name: str, duration: float,
     by_id = {sensor.sensor_id: sensor for sensor in sensors}
     faults = faults or FaultSpec()
 
-    if scenario_name.startswith("operator_demo"):
+    if scenario_name.startswith("operator_demo") or scenario_name == FIBRE_SCENARIO:
         # A legible baseline: modest noise, no clutter. Harder conditions stay
         # in the research scenarios rather than the first screen an operator sees.
         for sensor in sensors:
             sensor.false_positive_rate = 0.0
         by_id["radar-north"].position_noise_m = 10.0
         by_id["radar-north"].detection_probability = 0.95
+        if scenario_name == FIBRE_SCENARIO:
+            # Range is measured from the site centre (the sensor's default location).
+            by_id["radar-north"].max_range_m = FIBRE_RADAR_CUTOFF_M
         if scenario_name == "operator_demo_signal_loss":
             # One deliberate, understandable gap so coasting and stale states
             # can be demonstrated and recovered from.
@@ -180,7 +187,9 @@ def _tuned_sensors(scenario_name: str, duration: float,
         for index, a, b in faults.single_loss:
             if 1 <= index <= len(entity_ids):
                 radar.blind_windows.setdefault(entity_ids[index - 1], []).append((a, b))
-    if faults.backup == "viso":
+    if faults.backup == "viso" or scenario_name == FIBRE_SCENARIO:
+        # With no cue schedule the camera stays fixed on its rest bearing, which
+        # is how the scripted scenario uses it: the site's own cameras.
         sensors.append(SensorModel(
             sensor_id=VISO_SENSOR_ID, modality=Modality.EO,
             cadence_hz=1.0, detection_probability=0.85, position_noise_m=18.0,

@@ -329,3 +329,41 @@ test('createPlayback frame never returns undefined for non-empty list', () => {
   const frame = playback.frame();
   assert.notEqual(frame, undefined, 'frame must never be undefined for non-empty list even at boundary');
 });
+
+// --- scripted first-detection readout ----------------------------------------
+
+const FIRST = [
+  {source: 'viso-eo', t: 8.6, range_m: 1985},
+  {source: 'radar-north', t: 47.2, range_m: 981},
+];
+
+test('detectionLead is null until the first source holds the track', () => {
+  assert.equal(op.detectionLead(FIRST, 8.4, 2000), null, 'nothing has been detected yet');
+  assert.equal(op.detectionLead([], 30, 1500), null, 'no detections means no lead');
+  assert.equal(op.detectionLead(undefined, 30, 1500), null, 'a missing list must not throw');
+});
+
+test('detectionLead keeps counting until the second source joins', () => {
+  const lead = op.detectionLead(FIRST, 28.6, 1485);
+
+  assert.equal(lead.done, false, 'the radar has not joined at T+28.6');
+  assert.ok(Math.abs(lead.seconds - 20) < 1e-9, 'lead so far is replay time minus the first detection');
+  assert.equal(lead.metres, 500, 'metres so far use the current range to the site');
+});
+
+test('detectionLead is fixed once the second source has joined', () => {
+  const atJoin = op.detectionLead(FIRST, 47.2, 981);
+  const later = op.detectionLead(FIRST, 70, 400);
+
+  assert.equal(atJoin.done, true, 'the lead stops growing on the frame the radar joins');
+  assert.ok(Math.abs(later.seconds - 38.6) < 1e-9, 'seconds are the gap between the two first detections');
+  assert.equal(later.metres, 1004, 'metres are the gap in range, not the current range');
+  assert.deepEqual(later, atJoin, 'the lead must not change after the join');
+});
+
+test('detectionLead with a single source never finishes', () => {
+  const lead = op.detectionLead(FIRST.slice(0, 1), 60, 700);
+
+  assert.equal(lead.done, false, 'there is no second source to end the count');
+  assert.equal(lead.metres, 1285);
+});

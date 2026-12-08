@@ -390,6 +390,32 @@ def generate_incoming_group(
     return entities
 
 
+# --- scripted demonstration: cameras first, radar later ----------------------
+#
+# One contact on a straight run at the site from the north, standing in for a
+# fibre-optic guided drone: no radio link to detect, low and small on radar.
+# The trajectory is ordinary. What makes the scenario is the sensor tuning in
+# generator.py, where the radar cannot see this contact beyond a set range.
+
+FIBRE_SCENARIO = "fibre_camera_first"
+FIBRE_START_XY = (-120.0, 2200.0)
+FIBRE_AIM_XY = (100.0, -150.0)
+FIBRE_ALTITUDE_M = 40.0
+
+
+def _fibre_optic_approach(seed, duration, dt):
+    (x, y), (aim_x, aim_y) = FIBRE_START_XY, FIBRE_AIM_XY
+    heading = math.atan2(aim_y - y, aim_x - x)
+    return [make_entity(
+        "gt-contact-01", ObjectClass.THREAT, ControlMode.CONTROLLED, _continues_inbound,
+        seed=seed, duration=duration, dt=dt, intent="INCURSION",
+        initial=SimState(t=0.0, x=x, y=y, z=FIBRE_ALTITUDE_M,
+                         vx=DEMO_SPEED_M_S * math.cos(heading),
+                         vy=DEMO_SPEED_M_S * math.sin(heading), vz=0.0),
+        disturbance_sigma=DEMO_DISTURBANCE,
+    )]
+
+
 #: name -> (entity builder, scenario notes)
 ENTITY_BUILDERS: Dict[str, Callable] = {
     "single_threat": _single_threat,
@@ -406,6 +432,7 @@ ENTITY_BUILDERS: Dict[str, Callable] = {
     "small_swarm": None,  # handled by the swarm primitive
     "operator_demo": None,  # handled by generate_incoming_group
     "operator_demo_signal_loss": None,  # operator demo with a deliberate gap
+    FIBRE_SCENARIO: _fibre_optic_approach,
 }
 
 SCENARIO_NAMES = tuple(sorted(ENTITY_BUILDERS))
