@@ -14,7 +14,7 @@ from dronewatch.api import preview as p  # noqa: E402
 
 API = ROOT / "site" / "api"
 OUT = API / "paths"
-OUT.mkdir(parents=True, exist_ok=True)
+SEED = 42
 BUCKET_S = 2
 
 
@@ -26,12 +26,16 @@ def _round(v):
     return v
 
 
-jobs = []
-for fn in sorted(API.glob("tracks__*.json")):
-    name, seed, count, mode = fn.stem.split("__")[1:]
-    d = json.loads(fn.read_text())
-    seen = set()
-    for f in d["frames"]:
+def cloud_name(name: str, count: int, mode: str, track: str, bucket: int) -> str:
+    """The file one cloud is recorded under. The hosted page's shim asks for this same name."""
+    return f"{name}__{SEED}__{count}__{mode}__{track}__{bucket}.json"
+
+
+def jobs_for(stem: str, replay: dict) -> list[tuple]:
+    """One cloud per lost contact per bucket of one recorded replay, named by the replay file's stem."""
+    name, seed, count, mode = stem.split("__")[1:]
+    jobs, seen = [], set()
+    for f in replay["frames"]:
         for t in f["tracks"]:
             if t.get("fresh") == "U":
                 continue
@@ -39,19 +43,31 @@ for fn in sorted(API.glob("tracks__*.json")):
             if key not in seen:
                 seen.add(key)
                 jobs.append((name, int(count), mode, t["id"], f["t"], key[1]))
+    return jobs
 
-wi, wn = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) == 3 else (0, 1)
-n = 0
-for i, (name, count, mode, track, t, bucket) in enumerate(jobs):
-    if i % wn != wi:
-        continue
-    out = OUT / f"{name}__42__{count}__{mode}__{track}__{bucket}.json"
-    if out.exists():
-        continue
-    r = p.get_paths(name=name, seed=42, count=count, duration_s=p.OPERATOR_DEMO_DURATION_S, mode=mode,
-                    track=track, t=t, paths=140, horizon_s=20.0, max_speed=45.0)
-    r["paths"] = _round(r["paths"])
-    r["hull95"] = _round(r.get("hull95"))
-    out.write_text(json.dumps(r, separators=(",", ":")))
-    n += 1
-print(f"worker {wi}/{wn}: wrote {n} of {len(jobs)} path clouds to {OUT}")
+
+def main(argv: list[str]) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    jobs = []
+    for fn in sorted(API.glob("tracks__*.json")):
+        jobs += jobs_for(fn.stem, json.loads(fn.read_text()))
+
+    wi, wn = (int(argv[0]), int(argv[1])) if len(argv) == 2 else (0, 1)
+    n = 0
+    for i, (name, count, mode, track, t, bucket) in enumerate(jobs):
+        if i % wn != wi:
+            continue
+        out = OUT / cloud_name(name, count, mode, track, bucket)
+        if out.exists():
+            continue
+        r = p.get_paths(name=name, seed=SEED, count=count, duration_s=p.OPERATOR_DEMO_DURATION_S, mode=mode,
+                        track=track, t=t, paths=140, horizon_s=20.0, max_speed=45.0)
+        r["paths"] = _round(r["paths"])
+        r["hull95"] = _round(r.get("hull95"))
+        out.write_text(json.dumps(r, separators=(",", ":")))
+        n += 1
+    print(f"worker {wi}/{wn}: wrote {n} of {len(jobs)} path clouds to {OUT}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

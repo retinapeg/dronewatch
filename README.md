@@ -92,7 +92,7 @@ in the external Viso Now service, whose results are kept as evidence only.
 - **Live demo, nothing to start:** <https://retinapeg.github.io/dronewatch/> — the operator view replaying the
   tracker's recorded output for every scenario, contact count and sensor mode (seed 42), including the
   Monte Carlo containment cloud for each lost contact. Static, so it never sleeps; camera clips and Viso Now
-  results need the server (see [`site/README.md`](site/README.md)). The camera network plays by itself at
+  results need the server (see [docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md)). The camera network plays by itself at
   <https://retinapeg.github.io/dronewatch/?demo=cameras>.
 - **Render (free tier):** Render -> *New* -> *Blueprint* -> pick this repo. `render.yaml` and the
   `Dockerfile` do the rest. The free tier sleeps after 15 minutes idle; the first load after that
@@ -476,11 +476,68 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
 the Python tests, all `tests/*.test.cjs` files, the compile check and a
 `pip-audit` dependency audit.
 
+The tests that read the hosted demo's recorded replays and path clouds are
+reported as skipped, because `site/` is built rather than committed. The Pages
+workflow runs them on the site it builds before each deploy;
+[docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md) says how to run them locally.
+
 ## Internet exposure
 
 External data is accepted only at `/v2/webhook/viso`, and only with the configured
 secret. The pages and replay APIs are read-only and synthetic. For a public
 deployment, keep the secret set and expose only that route to Viso.
+
+## Repository layout
+
+The server is `main.py`, three `.html` pages, `static/` and the `dronewatch/`
+package. Everything else is evaluation, tooling, tests and documents. There is
+no front-end build step: each page is one file with its styles and scripts
+inline.
+
+```text
+main.py                   FastAPI app (uvicorn main:app): pages, /health, the incidents table
+preview.html              operator view, served at / and /preview
+camera.html               camera clips and received Viso Now results, served at /camera
+diagnostics.html          raw synthetic observations, served at /preview/diagnostics
+static/drone-types.png    reference picture for the operator view
+run                       launcher: starts the server and opens a demo in the browser
+dronewatch/               the Python package, imported from the repository root
+  api/preview.py          replay API (scenarios, tracks, paths) and the Viso Now webhook
+  api/camera.py           the /camera page, its clips and the store of received results
+  ingest/viso.py          recognises a Viso Now delivery, or marks it for quarantine
+  synthetic/              seeded scenario and sensor generator: all the tracker ever sees
+  tracks/                 the tracker: Kalman filter, association, camera cross-fixes,
+                          lost-contact containment, camera cueing, priority levels, frames
+  domain/                 V0.2 domain types (see below)
+  config.py               reads the Viso Now settings from the environment
+experiments/              offline evaluation on held-out seeds; writes docs/results/
+scripts/                  tools: build the hosted demo, link camera clips, Viso Now helpers
+tests/                    pytest (test_*.py) and node --test (*.test.cjs) suites, with fixtures
+docs/                     documents, results and images (see Documentation)
+data/synthetic/README.md  the synthetic dataset contract; no data is committed
+.github/workflows/        ci.yml runs the tests; pages.yml builds and publishes the hosted demo
+Dockerfile, render.yaml   container image and Render blueprint for a hosted server
+```
+
+Not committed: `site/`, the hosted demo, which the Pages workflow builds
+([docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md)); `.venv/`; `.env.local`, where
+`./run` keeps the webhook secret; what a running server writes, which is
+`dronewatch.db` (the `incidents` table) and, by default,
+`data/generated/camera-evidence.sqlite3`; and the camera clips that
+`scripts/link_camera_clip.py` copies into `data/generated/camera-media/`.
+
+Two things in that tree are less finished than their names suggest:
+
+- **`dronewatch/domain/`.** The observation, enum and classification types are
+  what every other package passes around. The track, threat, latency, clock,
+  motion-evidence, group and engagement types are defined and tested but not
+  yet called by the server; the tracker keeps its own track type.
+- **The `incidents` table.** It is the store left from V0.1. `main.py` creates
+  it at start-up and the webhook adds a row for each recognised Viso Now
+  delivery. Nothing in the server has read it back since the V0.1 dashboard
+  was removed on 23 November 2026. The tests read it to check that a
+  recognised delivery adds exactly one row, and that replays and quarantined
+  or undecodable deliveries add none.
 
 ## Documentation
 
@@ -497,6 +554,11 @@ deployment, keep the secret set and expose only that route to Viso.
   held-out results (raw data in `camera_network.json`).
 - [docs/SYNTHETIC_CAMERA.md](docs/SYNTHETIC_CAMERA.md): synthetic camera clips
   used as Viso input.
+- [docs/HOSTED_DEMO.md](docs/HOSTED_DEMO.md): what the hosted static demo is
+  made of, how it is built and published, and how it is checked.
+- [docs/AUDIT_2026-12.md](docs/AUDIT_2026-12.md): an outside audit's five
+  findings re-checked against the code in December 2026, with sizes and a
+  ranking. Nothing from it is implemented.
 - [data/synthetic/README.md](data/synthetic/README.md): synthetic dataset
   contract and generator architecture.
 - [docs/V0.2_ARCHITECTURE.md](docs/V0.2_ARCHITECTURE.md): proposed V0.2
