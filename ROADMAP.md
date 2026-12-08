@@ -5,7 +5,9 @@ Status date: 7 September 2026.
 The shortest credible route is synthetic-first and evidence-led: stabilize the
 prototype, freeze a source contract, replay licensed real sensor recordings,
 then add a genuine current source only when its semantics and rights are proven.
-The existing frontend remains unchanged until the upstream data model is stable.
+The original plan kept the existing frontend unchanged until the upstream data
+model was stable; the owner ended that freeze on 23 November 2026 (see the last
+rule below).
 
 ## Non-negotiable rules
 
@@ -43,7 +45,7 @@ live cooperative telemetry ----> telemetry adapter --------> TrackObservation
                                                      correlation / fusion
                                                                |
                                                                v
-                                              stable API -> frozen dashboard
+                                              stable API -> operator view
 ```
 
 Viso Now is the visual-analysis component only. Current product documentation
@@ -59,6 +61,10 @@ Implemented:
 - Dashboard polling and tactical presentation.
 - Browser-only scenario and stored simulation controls.
 - Local MP4 playback and repeated Google Drive file-copy helper.
+
+Note: the dashboard (`index.html`), its routes, the simulation controls and the
+Drive file-copy helper were removed from the repository on 23 November 2026.
+The payload normalisation and the SQLite incident table remain.
 
 Not proven:
 
@@ -95,8 +101,14 @@ Exit gate:
 - No user-specific absolute path remains in tracked runtime instructions.
 - `main` and the `v0.1.0` tag resolve to the verified release commit.
 
-V0.1 is still local/supervised only. Its webhook and raw event API remain
-unauthenticated and must not be left on a persistent public endpoint.
+V0.1 was local/supervised only: its webhook and raw event API were
+unauthenticated. Both were removed on 23 November 2026; data is now accepted
+only at the authenticated `/v2/webhook/viso`.
+
+Note: this section records the `v0.1.0` release of 7 September 2026. The
+dashboard (`index.html`), its tests and the stored simulation were removed on
+23 November 2026, so the frontend and dashboard gates above describe that
+release, not the repository today.
 
 ## V0.2 — canonical observations and bounded Viso Now replay
 
@@ -126,7 +138,8 @@ Exit gate:
 - A supervised Google Drive -> Viso Now -> webhook run records request/response
   evidence, delivery latency, fixture hash, and Viso agent configuration date.
 - The run is labelled `NEAR_REAL_TIME_FILE_REPLAY`, never live video.
-- Frontend hash remains unchanged.
+- The frontend hash was to remain unchanged. This gate lapsed on 23 November
+  2026, when `index.html` was retired.
 
 ## V0.3 — deterministic radar/RF replay and synthetic fusion
 
@@ -150,7 +163,8 @@ Exit gate:
 - Dropout, conflict, stale-event, clock-skew, and false-association tests pass.
 - The API distinguishes raw sensor confidence, any model score, and fused score.
 - An offline one-command scenario completes without external services.
-- Frontend remains unchanged while the API contract is validated.
+- The frontend was to remain unchanged while the API contract was validated.
+  This gate lapsed on 23 November 2026, when `index.html` was retired.
 
 ## V0.4 — evaluation and synchronized fusion evidence
 
