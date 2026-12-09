@@ -4,4 +4,7 @@
 **/.pytest_cache
 node_modules
 data/generated
+# Private local files: never copied into an image (docs/AUDIT_2026-12.md).
+.env*
+.viso-demo-secret
 *.db

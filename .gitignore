@@ -33,6 +33,5 @@ data/viso_synthetic/
 /site/
 
 # Local working notes (not project source)
-/CLAUDE.md
 /AGENTS.md
 /docs/process/
