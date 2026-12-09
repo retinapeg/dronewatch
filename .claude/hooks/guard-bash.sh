@@ -22,8 +22,13 @@ deny() {
 }
 has() { printf '%s' "$cmd" | grep -Eq -- "$1"; }
 
-# "git", any "-c name=value" / "-C dir" options, then the subcommand.
-GIT='(^|[^[:alnum:]_.-])git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+'
+# A command split over lines with a trailing backslash is one command.
+continued=$'\\\n'
+cmd="${cmd//"$continued"/ }"
+
+# "git", any options before the subcommand (--no-pager, --git-dir=x, -c a=b,
+# -C dir), then the subcommand.
+GIT='(^|[^[:alnum:]_.-])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 # A short-option cluster containing f, or a long --force option.
 FORCE='[[:space:]](--force[a-z-]*|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]=]|$)'
 
@@ -37,6 +42,6 @@ has "${GIT}add[^;&|]*${FORCE}"        && deny "git add -f can stage ignored priv
 has "${GIT}reset[^;&|]*--hard"        && deny "git reset --hard discards work."
 has "${GIT}clean([[:space:]]|\$)"     && deny "git clean deletes untracked files."
 has "${GIT}push[^;&|]*${FORCE}"       && deny "force pushes are not allowed."
-has "${GIT}push[^;&|]*[[:space:]]\\+[^[:space:]]" && deny "a +refspec is a force push."
+has "${GIT}push[^;&|]*[[:space:]]['\"]?\\+[^[:space:]]" && deny "a +refspec is a force push."
 
 exit 0
