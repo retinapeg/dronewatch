@@ -1,5 +1,15 @@
 # DroneWatch
 
+**Python simulation and browser replay built with synthetic data**
+
+[View the recorded demo](https://retinapeg.github.io/dronewatch/) · [See screenshots](#operator-preview) · [Read the demo notes](docs/HOSTED_DEMO.md) · [Browse the repository](#repository-layout)
+
+The hosted page plays back a precomputed scenario. You can view it without running
+a Python server or connecting hardware. All reported results describe simulated
+conditions. Real-world performance remains unverified.
+
+## Project scope
+
 DroneWatch is a prototype counter-drone (counter-UAS) tracking and
 incident-awareness system in Python. A FastAPI server runs a Kalman-filter
 tracker over synthetic multi-sensor reports, replays the result in a browser
