@@ -6,10 +6,12 @@ DroneWatch is a Python prototype for visualising simulated drone activity.
 The browser demo plays back recorded runs from synthetic data. Press **Play**
 to start the timeline or **Pause** to inspect a frame. No installation or account is required.
 
-**Scope.** The public demo has no live sensor feed. The results below describe
-simulations only. Performance on real hardware remains unverified.
+The public demo has no live sensor feed. The reported results cover simulations only.
+Performance on real hardware remains unverified.
 
-![DroneWatch browser replay with synthetic data](docs/images/operator-preview-radar-outage.png)
+![DroneWatch interface during a local simulation](docs/images/operator-preview-radar-outage.png)
+
+*Local simulation shown above. The hosted demo replays recorded scenarios and runs without a local server.*
 
 ## Project reference
 
